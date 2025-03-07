@@ -1,0 +1,11 @@
+tr140-storageservice (0.1.0) unstable; urgency=medium
+
+  * implement Storage Service limited data model
+
+ -- Messaoud Doudou <messaoud.doudou@sagemcom.com>  Thu, 11 Dec 2023 15:48:00 +0000
+
+tr140-storageservice (0.0.0) unstable; urgency=medium
+
+  * Initial version
+
+ -- Messaoud Doudou <messaoud.doudou@sagemcom.com>  Thu, 11 Dec 2023 15:48:00 +0000

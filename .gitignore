@@ -1,0 +1,7 @@
+**/output/*
+**/openwrt/*
+**/run_test
+**/a.out
+**/core
+.*.swp
+odl/tr140-storageservice_caps.odl

@@ -1,0 +1,484 @@
+#import "mod-dmext.so";
+%define {
+    /**
+     * This object contains all Storage related objects and parameters.
+     * @version 1.0
+     */
+    %persistent object StorageService[] {
+
+        /**
+         * [Alias] A non-volatile handle used to reference this instance. Alias provides a mechanism for an ACS to label this instance for future reference.
+         */
+        %unique %key %persistent string Alias {
+            on action validate call check_maximum_length 64;
+        }
+
+        /**
+         * Enables or Disables the entire Storage mechanism.
+         */
+        %persistent bool Enable {
+                default false;
+                userflags %upc;
+        }
+
+        /**
+         * Comma-separated list of modules that can be configured in FWController.
+         *
+         * @version 1.0
+         */
+        %protected %read-only csv_string SupportedFWControllers = "mod-fw-amx";
+
+        /**
+         * This module will be loaded. Must be listed in SupportedFWControllers.
+         *
+         * @version 1.0
+         */
+        %persistent %protected string FWController = "mod-fw-amx" {
+            /*on action validate call check_is_in "StorageService\.[0-9]+\.SupportedFWControllers";*/
+            userflags %upc;
+        }
+
+        /**
+         * The overall capabilities of a Storage Service device. This is a constant read-only object, meaning that only a firmware upgrade 
+         * will cause these values to be altered. Note that when TR-140 was originally published there was a typo in this object name, which has been corrected.
+         * @version 1.0
+         */
+        %persistent %read-only object Capabilities {
+            /**
+             * Does this device contain an FTP server allowing clients to access the data via an FTP client?
+             */
+            %read-only bool FTPCapable = false;
+            /**
+             * Does this device contain an SSH FTP server allowing clients to access the data via an SFTP client?
+             */
+            %read-only bool SFTPCapable = false;
+            /**
+             * Does this device contain an HTTP server allowing clients to access the data via an HTTP client?
+             */
+            %read-only bool HTTPCapable = false;
+            /**
+             * Does this device contain an HTTPS server allowing clients to access the data via an HTTPS client?
+             */
+            %read-only bool HTTPSCapable = false;
+            /**
+             * Does this device contain an HTTP server that supports creating files via an HTTP PUT/POST mechanism that would allow 
+             * an HTTP client to upload files via HTTP? This is also sometimes referred to as “WebDAV” support.
+             */
+            %read-only bool HTTPWritable = false;
+            /**
+             * Comma-separated list of strings. Supported application-level network protocols. Each list item is an enumeration of: SMB, NFS, 
+             * AFP The list MAY include vendor-specific protocols, which MUST be in the format defined in [TR-106]. For example: “X_EXAMPLE-COM_MyProt.
+             */
+            %read-only string SupportedNetworkProtocols;
+            /**
+             * Comma-separated list of strings. Supported FileSystems Types. Each list item is an enumeration of: FAT16, FAT32, NTFS, HFS, HFS+,
+             * HSFJ, ext2, ext3, ext4, XFS, REISER, Reiser4, btrfs, ZFS, EncFs, exFAT.
+             */
+            %read-only string SupportedFileSystemTypes;
+            /**
+             * Comma-separated list of strings. Supported RAID types. Each list item is an enumeration of: RAID0, RAID1, RAID2, RAID3, RAID4,
+             * RAID5, RAID6, RAID10, RAID0+1, RAID30, RAID50, RAID60
+             */
+            %read-only string SupportedRaidTypes;
+            /**
+             * Does this device have the ability to encrypt and decrypt Logical Volumes as they are stored and retrieved?
+             */
+            %read-only bool VolumeEncryptionCapable = false;
+        }
+
+        /**
+         * This object provides general LAN network information about this device.
+         * @version 1.0
+         */
+        %persistent %read-only object NetInfo {
+            /**
+             * Logical name which identifies the device on the local network. This is the first segment of a fully qualified domain name (FQDN). 
+             * Combining HostName, a “.” and the DomainName will result in a fully qualified domain name.
+             */
+            %persistent string HostName {
+                on action validate call check_maximum_length 64;
+                userflags %usersetting;
+            }
+            /**
+             * Domain name for the device on the local network. Combining HostName, a “.” and DomainName will result in a fully qualified domain name (FQDN). 
+             * For example, if the HostName contains “myLaptop” and the DomainName contains “dsl.sp1.com”, then the FQDN would be “myLaptop.dsl.sp1.com”.
+             */
+            %persistent string DomainName {
+                on action validate call check_maximum_length 255;
+                userflags %usersetting;
+            }
+
+        }
+
+        /**
+         * This object allows the control of network layer protocols authorization enforcement.
+         * @version 1.0
+         */
+        %persistent %read-only object NetworkServer {
+
+            /**
+             * Enables or disables the AFP network protocol.
+             * @version 1.0
+             */
+            %persistent bool AFPEnable {
+                userflags %usersetting;
+            }
+
+            /**
+             * Enables or disables the NFS network protocol.
+             * @version 1.0
+             */
+            %persistent bool NFSEnable {
+                userflags %usersetting;
+            }
+
+            /**
+             * Enables or disables the SMB network protocol.
+             * @version 1.0
+             */
+            %persistent bool SMBEnable {
+                userflags %usersetting;
+            }
+
+            /**
+             * If this parameter is set to false then the device MUST NOT attempt to request login credentials or authenticate access 
+             * from network layer protocols such as AFP, NFS, and SMB
+             * @version 1.0
+             */
+            %persistent bool NetworkProtocolAuthReq {
+                userflags %usersetting;
+            }
+
+            /**
+             * This object allows the control of SMB protocol.
+             * @version 1.0
+             */
+            %persistent %protected %read-only object SMB {
+
+                /**
+                 * SMB WorkGroup.
+                 * @version 1.0
+                 */
+                %persistent string WorkGroup {
+                    default "WORKGROUP";
+                    userflags %usersetting;
+                }
+
+                /**
+                 * Require SMB global read only access.
+                 * @version 1.0
+                 */
+                %persistent bool GlobalReadOnly {
+                    default false;
+                    userflags %usersetting;
+                }
+
+                /**
+                 * Require SMB authentication.
+                 * @version 1.0
+                 */
+                %persistent bool RequireAuthentication {
+                    default false;
+                    userflags %usersetting;
+                }
+            }
+        }
+
+        /**
+         * This object allows the configuration of the FTP server.
+         * @version 1.0
+         */
+        %persistent %read-only object FTPServer {
+            /**
+             * Enables or disables the FTP server.
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+            /**
+             * The current status of this FTP server. Enumeration of: Enabled, Disabled, Error.
+             */
+            %read-only string Status = "Disabled" {
+                on action validate call check_enum ["Enabled", "Disabled", "Error"];
+            }
+            /**
+             * Maximum number of users allowed to log in to the device at once via FTP.
+             */
+            %persistent uint32 MaxNumUsers {
+                on action validate call check_minimum 1;
+                on action validate call check_maximum 32;
+                default 32;
+                userflags %usersetting;
+            }
+            /**
+             * Maximum amount of time in seconds that the FTP socket will remain open without any activity. If set to 0 an infinite timeout will apply.
+             */
+            %persistent uint32 IdleTime {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 600;
+                default 600;
+                userflags %usersetting;
+            }
+            /**
+             * The port number that the FTP server is listening on.
+             */
+            %persistent uint32 PortNumber {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 65535;
+                default 21;
+                userflags %usersetting;
+            }
+            /**
+             * This object allows the configuration of the FTP server.
+             */
+            %persistent %read-only object AnonymousUser {
+                /**
+                 * Enables or disables support for anonymous access into the FTP server.
+                 */
+                %persistent bool Enable {
+                    default false;
+                    userflags %usersetting;
+                }
+                /**
+                 * The value MUST be the Path Name of a row in the LogicalVolume.{i}.Folder. table. Represents the home directory for anonymous FTP access..
+                 */
+                %persistent string StartingFolder {
+                    on action validate call check_maximum_length 256;
+                    userflags %usersetting;
+                }
+                /**
+                 * If this is set to true, then the anonymous user is limited to only retrieval of files from the 
+                 * Storage Service (no deletions, copies, creations or uploads).
+                 */
+                %persistent bool ReadOnlyAccess {
+                    default false;
+                    userflags %usersetting;
+                }
+            }
+        }
+
+        /**
+         * This object allows the configuration of the SSH FTP server.
+         * @version 1.0
+         */
+        %persistent %read-only object SFTPServer {
+            /**
+             * Enables or disables the SSH FTP server.
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+            /**
+             * The current status of this SFTP server. Enumeration of: Enabled, Disabled, Error.
+             */
+            %read-only string Status = "Disabled" {
+                on action validate call check_enum ["Enabled", "Disabled", "Error"];
+            }
+            /**
+             * Maximum number of users allowed to log in to the device at once via SFTP.
+             */
+            %persistent uint32 MaxNumUsers {
+                on action validate call check_minimum 1;
+                on action validate call check_maximum 32;
+                default 32;
+                userflags %usersetting;
+            }
+            /**
+             * Maximum amount of time in seconds that the SFTP socket will remain open without any activity. If set to 0 an infinite timeout will apply.
+             */
+            %persistent uint32 IdleTime {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 600;
+                default 600;
+                userflags %usersetting;
+            }
+            /**
+             * The port number that the SFTP server is listening on.
+             */
+            %persistent uint32 PortNumber {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 65535;
+                default 115;
+                userflags %usersetting;
+            }
+        }
+
+        /**
+         * This object allows the configuration of the HTTP server.
+         * @version 1.0
+         */
+        %persistent object HTTPServer {
+            /**
+             * Enables or disables the HTTP server.
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+            /**
+             * The current status of this HTTP server. Enumeration of: Enabled, Disabled, Error.
+             */
+            %read-only string Status = "Disabled" {
+                on action validate call check_enum ["Enabled", "Disabled", "Error"];
+            }
+            /**
+             * Maximum number of users allowed to log in to the device at once via HTTP.
+             */
+            %persistent uint32 MaxNumUsers {
+                on action validate call check_minimum 1;
+                on action validate call check_maximum 32;
+                default 32;
+                userflags %usersetting;
+            }
+            /**
+             * Maximum amount of time in seconds that the HTTP socket will remain open without any activity. If set to 0 an infinite timeout will apply.
+             */
+            %persistent uint32 IdleTime {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 600;
+                default 600;
+                userflags %usersetting;
+            }
+            /**
+             * Is support for the HTTP PUT/POST mechanism (WebDAV) enabled?
+             */
+            %read-only bool HTTPWritingEnabled;
+            /**
+             * The port number that the HTTP server is listening on.
+             */
+            %persistent uint32 PortNumber {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 65535;
+                default 80;
+                userflags %usersetting;
+            }
+            /**
+             * If true, HTTP will require login prior to access (basic or digest authentication).
+             */
+            %persistent bool AuthenticationReq {
+                default false;
+                userflags %usersetting;
+            }
+        }
+
+        /**
+         * This object allows the configuration of the HTTPS server.
+         * @version 1.0
+         */
+        %persistent object HTTPSServer {
+            /**
+             * Enables or disables the HTTPS server.
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+            /**
+             * The current status of this HTTPS server. Enumeration of: Enabled, Disabled, Error.
+             */
+            %read-only string Status = "Disabled" {
+                on action validate call check_enum ["Enabled", "Disabled", "Error"];
+            }
+            /**
+             * Maximum number of users allowed to log in to the device at once via HTTPS.
+             */
+            %persistent uint32 MaxNumUsers {
+                on action validate call check_minimum 1;
+                on action validate call check_maximum 32;
+                default 32;
+                userflags %usersetting;
+            }
+            /**
+             * Maximum amount of time in seconds that the HTTPS socket will remain open without any activity. If set to 0 an infinite timeout will apply.
+             */
+            %persistent uint32 IdleTime {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 600;
+                default 600;
+                userflags %usersetting;
+            }
+            /**
+             * Is support for the HTTP PUT/POST mechanism (WebDAV) enabled?
+             */
+            %read-only bool HTTPWritingEnabled;
+            /**
+             * The port number that the HTTPS server is listening on.
+             */
+            %persistent uint32 PortNumber {
+                on action validate call check_minimum 0;
+                on action validate call check_maximum 65535;
+                default 443;
+                userflags %usersetting;
+            }
+            /**
+             * If true, HTTPS will require login prior to access (basic or digest authentication).
+             */
+            %persistent bool AuthenticationReq {
+                default false;
+                userflags %usersetting;
+            }
+        }
+
+        /**
+         * This object provides information about each storage array (RAID) configured on this device.
+         * @version 1.0
+         */
+        %persistent object StorageArray[] {
+            counted with StorageArrayNumberOfEntries;
+
+            /**
+             * A non-volatile handle used to reference this instance.
+             */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+            /**
+             * A user-friendly name for this Storage Array. Once this instance becomes enabled, this parameter will be immutable for the life of the instance.
+             */
+            %persistent string Name {
+                on action validate call check_maximum_length 64;
+                userflags %usersetting;
+            }
+            /**
+             * The current status of this StorageArray. Enumeration of: Rebuilding, Initializing, Offline, Online, Error, Degraded, Critical.
+             */
+            %read-only string Status = "Offline" {
+                on action validate call check_enum ["Rebuilding", "Initializing", "Offline", "Online", "Error", "Degraded", "Critical"];
+            }
+            /**
+             * Enables or disables this StorageArray instance.
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+            /**
+             * The value MUST be a member of the list reported by the Capabilities.SupportedRaidTypes parameter.
+             */
+            %persistent string RaidType;
+            /**
+             * The total Usable Capacity of the Storage Array in MB. This is computed by the system based on PhysicalMediumReference and RaidType. 
+             * Disk size is a consideration, as many RAID Types use the smallest drive in the group for calculations.
+             */
+            %read-only uint32 UsableCapacity;
+            /**
+             * Comma-separated list (maximum number of characters 1024) of strings. Each list item MUST be the Path Name of a row in the PhysicalMedium. table.
+             */
+            %persistent string PhysicalMediumReference {
+                on action validate call check_maximum_length 1024;
+            }
+        }        
+    }
+}
+
+%populate {
+    on event "app:start" call app_start;
+
+}
+
+include "tr140-storageservice_physicalmedium.odl";
+include "tr140-storageservice_logicalvolume.odl";
+include "tr140-storageservice_usergroup.odl";
+include "tr140-storageservice_useraccount.odl";
