@@ -47,10 +47,12 @@ configs:
 makefiles:
   compile:
     - directory: "src"
+    - directory: "mod-smb-amx/src"
     - directory: "checkdisk/src"
   clean:
     - directory: "src"
     - directory: "doc"
+    - directory: "mod-smb-amx/src"
     - directory: "checkdisk/src"
   doc:
     - directory: "doc"
@@ -60,6 +62,10 @@ artifacts:
   - source: "output/$(MACHINE)/$(COMPONENT).so"
     destination: "/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so"
     permissions: "0755"
+    version: False
+  - source: "output/$(MACHINE)/mod-smb-amx.so.so"
+    destination: "/usr/lib/amx/$(COMPONENT)/modules/mod-smb-amx.so"
+    permissions: "0644"
     version: False
   - source: "output/$(MACHINE)/checkdisk"
     destination: "/usr/bin/checkdisk"
@@ -110,6 +116,9 @@ artifacts:
   - source: "scripts/$(COMPONENT).sh"
     destination: "$(INITDIR)/$(COMPONENT)"
     permissions: "0755"
+  - source: "scripts/ksmbd_mod.sh"
+    destination: "/etc/init.d/ksmbd_mod"
+    permissions: "0755"
     debug:
       order: $(CONFIG_AMX_TR140_STORAGE_SERVICE_ORDER)
     init:
@@ -143,6 +152,8 @@ dependencies:
     only: CONFIG_AMX_TR140_STORAGE_SERVICE_ENABLE_NTFS_3G    
   - name: "hfsprogs"
     min: "*"
+  - name: "ksmbd-tools"
+    min: "*"
   - name: "libbsd"
     min: "*"
 
@@ -161,6 +172,7 @@ dependencies:
   - name: "ntfs-3g"
     only: CONFIG_AMX_TR140_STORAGE_SERVICE_ENABLE_NTFS_3G    
   - name: "hfsprogs"
+  - name: "ksmbd-tools"
   - name: "rpcd"
   - name: "libbsd"
 

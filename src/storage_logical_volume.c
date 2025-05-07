@@ -215,6 +215,8 @@ int folder_delete_object(amxd_object_t* logicalvolume, amxd_object_t* folder) {
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);
 
+    // reload smb config
+    smb_reload_conf();
 
 exit:
     amxd_trans_clean(&trans);
@@ -481,9 +483,6 @@ mounted:
     // Do disk check
     do_disk_check(logicalVolume);
 
-    // Do disk check
-    do_disk_check(logicalVolume);
-
     update_folders(logicalVolume);
 
 #ifdef STORAGE_FEATURE_FOLDER_AUTO_ADD_DEVICE_ROOT
@@ -587,6 +586,8 @@ int logicalvolume_delete_object(amxd_object_t* logicalvolume) {
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);
 
+    // reload smb config
+    smb_reload_conf();
 exit:
     amxd_trans_clean(&trans);
     return rv;

@@ -78,7 +78,7 @@ void _useraccount_changed(UNUSED const char* const sig_name,
 amxd_status_t _useraccount_removed(amxd_object_t* object,
                                    UNUSED amxd_param_t* param,
                                    amxd_action_t reason,
-                                   UNUSED const amxc_var_t* const data,
+                                   const amxc_var_t* const data,
                                    UNUSED amxc_var_t* const retval,
                                    UNUSED void* priv) {
     amxd_status_t rv = amxd_status_invalid_action;
@@ -97,6 +97,8 @@ amxd_status_t _useraccount_removed(amxd_object_t* object,
     when_false_status(object->type == amxd_object_instance, exit, rv = amxd_status_ok);
 
     amxd_object_get_params(object, &args, amxd_dm_access_protected);
+    rv = amxm_execute_function("smb", "smb", "delete-user", &args, &ret);
+    when_failed_trace(rv, exit, ERROR, "Failed run delete-user for smb controller rv=%d", rv);
 
 exit:
     amxc_var_clean(&args);
@@ -153,6 +155,23 @@ void _user_access_changed(UNUSED const char* const sig_name,
     }
     SAH_TRACEZ_NOTICE(ME, "Useraccess changed");
     user_access_changed(data);
+}
+
+/**
+ * Handle changes to the SMB configuration.
+ *
+ * @param sig_name The signal name.
+ * @param data The data associated with the event.
+ * @param priv Private data.
+ */
+void _smb_conf_changed(UNUSED const char* const sig_name,
+                       const amxc_var_t* const data,
+                       UNUSED void* const priv) {
+    if((data == NULL) || (get_dm() == NULL)) {
+        return;
+    }
+    SAH_TRACEZ_NOTICE(ME, "SMB configuration changed");
+    smb_start_stop();
 }
 
 /**

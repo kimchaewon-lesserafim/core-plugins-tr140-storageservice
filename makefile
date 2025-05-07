@@ -21,17 +21,19 @@ endef
 # targets
 all:
 	$(MAKE) -C src all
+	$(MAKE) -C mod-smb-amx/src all
 	$(MAKE) -C checkdisk/src all
-	$(MAKE) -C doc
 
 clean:
 	$(MAKE) -C src clean
 	$(MAKE) -C doc clean
+	$(MAKE) -C mod-smb-amx/src clean
 	$(MAKE) -C checkdisk/src clean
 
 
 install: all
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/$(COMPONENT).so $(DEST)/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so
+	$(INSTALL) -D -p -m 0644 output/$(MACHINE)/mod-smb-amx.so $(DEST)/usr/lib/amx/$(COMPONENT)/modules/mod-smb-amx.so
 	$(INSTALL) -D -p -m 0766 output/$(MACHINE)/checkdisk $(DEST)/usr/bin/checkdisk
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_mapping.odl $(DEST)/etc/amx/tr181-device/extensions/01_device-storageservice_mapping.odl
@@ -49,10 +51,11 @@ install: all
 	$(INSTALL) -d -m 0755 $(DEST)$(BINDIR)
 	ln -sfr $(DEST)$(BINDIR)/amxrt $(DEST)$(BINDIR)/$(COMPONENT)
 	$(INSTALL) -D -p -m 0755 scripts/$(COMPONENT).sh $(DEST)$(INITDIR)/$(COMPONENT)
-	$(INSTALL) -D -p -m 0755 scripts/ksmbd.sh $(DEST)$(INITDIR)/ksmbd
+	$(INSTALL) -D -p -m 0755 scripts/ksmbd_mod.sh $(DEST)$(INITDIR)/ksmbd_mod
 
 package: all
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/$(COMPONENT).so $(PKGDIR)/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so
+	$(INSTALL) -D -p -m 0644 output/$(MACHINE)/mod-smb-amx.so $(PKGDIR)/usr/lib/amx/$(COMPONENT)/modules/mod-smb-amx.so
 	$(INSTALL) -D -p -m 0766 output/$(MACHINE)/checkdisk $(PKGDIR)/usr/bin/checkdisk
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_mapping.odl $(PKGDIR)/etc/amx/tr181-device/extensions/01_device-storageservice_mapping.odl
@@ -70,7 +73,7 @@ package: all
 	$(INSTALL) -d -m 0755 $(PKGDIR)$(BINDIR)
 	ln -sfr $(PKGDIR)$(BINDIR)/amxrt $(PKGDIR)$(BINDIR)/$(COMPONENT)
 	$(INSTALL) -D -p -m 0755 scripts/$(COMPONENT).sh $(PKGDIR)$(INITDIR)/$(COMPONENT)
-	$(INSTALL) -D -p -m 0755 scripts/ksmbd.sh $(PKGDIR)$(INITDIR)/ksmbd
+	$(INSTALL) -D -p -m 0755 scripts/ksmbd_mod.sh $(PKGDIR)$(INITDIR)/ksmbd_mod
 	cd $(PKGDIR) && $(TAR) -czvf ../$(COMPONENT)-$(VERSION).tar.gz .
 	cp $(PKGDIR)../$(COMPONENT)-$(VERSION).tar.gz .
 	make -C packages

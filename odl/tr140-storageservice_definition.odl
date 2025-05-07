@@ -18,7 +18,23 @@
          */
         %persistent bool Enable {
                 default false;
-                userflags %upc;
+                userflags %usersetting;
+        }
+
+        /**
+         * Comma-separated list of modules that can be configured in SMBController.
+         *
+         * @version 1.0
+         */
+        %protected %read-only csv_string SupportedSMBControllers = "mod-smb-amx";
+
+        /**
+         * This module will be loaded. Must be listed in SupportedSMBControllers.
+         *
+         * @version 1.0
+         */
+        %persistent %protected string SMBController = "mod-smb-amx" {
+            /*on action validate call check_is_in "StorageService\.[0-9]+\.SupportedSMBControllers";*/
         }
 
         /**
@@ -35,7 +51,6 @@
          */
         %persistent %protected string FWController = "mod-fw-amx" {
             /*on action validate call check_is_in "StorageService\.[0-9]+\.SupportedFWControllers";*/
-            userflags %upc;
         }
 
         /**
@@ -476,6 +491,11 @@
 %populate {
     on event "app:start" call app_start;
 
+    on event "dm:object-changed" call smb_conf_changed
+        filter 'path matches "StorageService\.[0-9]+\.NetworkServer\.$" && contains("parameters.SMBEnable")';
+
+    on event "dm:object-changed" call smb_conf_changed
+        filter 'path matches "StorageService\.[0-9]+\.NetworkServer\.SMB\.$"';
 }
 
 include "tr140-storageservice_physicalmedium.odl";

@@ -669,6 +669,50 @@ amxd_object_t* find_physicalmedium(amxc_string_t* id);
 void init_user_accounts(void);
 
 /*********************************************************************************
+* SMB controller functions
+*********************************************************************************/
+/**
+ * @brief Destroy SMB firewall rules.
+ */
+void smb_destroy_firewall_rules(void);
+
+/**
+ * @brief Send start-stop command to the mod-smb-amx module.
+ */
+void smb_start_stop(void);
+
+/**
+ * @brief Send SMB reset configuration to the mod-smb-amx module.
+ */
+void smb_reset_conf(void);
+
+/**
+ * @brief Send SMB reload configuration to the mod-smb-amx module.
+ */
+void smb_reload_conf(void);
+
+/**
+ * @brief Send add user to the SMB controller
+ *
+ * @param args The pointer to the user config
+ */
+void smb_add_user(amxc_var_t* args);
+
+/**
+ * @brief Send update user to the SMB controller
+ *
+ * @param args The pointer to the user config
+ */
+void smb_update_user(amxc_var_t* args);
+
+/**
+ * @brief Add share to the SMB controller
+ *
+ * @param args The pointer to the share config
+ */
+void smb_add_share(amxc_var_t* args);
+
+/*********************************************************************************
 * Main storage functions
 *********************************************************************************/
 /**

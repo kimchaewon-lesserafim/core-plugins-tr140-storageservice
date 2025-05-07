@@ -107,6 +107,17 @@ amxd_status_t _useraccount_removed(amxd_object_t* object,
                                    UNUSED const amxc_var_t* const data,
                                    UNUSED amxc_var_t* const retval,
                                    UNUSED void* priv);
+/**
+ * @brief Called when StorageService.*.NetworkServer.SMBEnable is updated.
+ *
+ * @param sig_name A signal name.
+ * @param data A vector containing changed data.
+ * @param priv A private user data.
+ *
+ */
+void _smb_conf_changed(const char* const sig_name,
+                       const amxc_var_t* const data,
+                       void* const priv);
 
 /**
  * @brief Called when print_event events are enabled in the config.

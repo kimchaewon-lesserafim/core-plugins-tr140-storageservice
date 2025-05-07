@@ -112,7 +112,7 @@ void logicalvolume_changed(const amxc_var_t* const data) {
         umount_volume(logicalvolume);
     }
 exit:
-    return;
+    smb_reload_conf();
 }
 
 /**
@@ -121,6 +121,7 @@ exit:
  * @param data The data associated with the change event.
  */
 void folder_changed(UNUSED const amxc_var_t* const data) {
+    smb_reload_conf();
 }
 
 /**
@@ -129,6 +130,7 @@ void folder_changed(UNUSED const amxc_var_t* const data) {
  * @param data The data associated with the change event.
  */
 void user_access_changed(UNUSED const amxc_var_t* const data) {
+    smb_reload_conf();
 }
 
 /**
@@ -137,6 +139,7 @@ void user_access_changed(UNUSED const amxc_var_t* const data) {
  * @param data The data associated with the change event.
  */
 void useraccount_changed(UNUSED const amxc_var_t* const data) {
+    smb_reload_conf();
 }
 
 /**
@@ -409,6 +412,19 @@ exit:
 }
 
 /**
+ * Load the SMB module.
+ *
+ * @param obj The data model object.
+ * @return True if the module was loaded successfully, false otherwise.
+ */
+static bool load_smb_module(amxd_object_t* obj) {
+    const char* module = amxc_var_constcast(cstring_t, amxd_object_get_param_value(obj, "SMBController"));
+    const char* dir = GETP_CHAR(get_config(), "modules.storage-directory");
+
+    return load_module(dir, module, "smb");
+}
+
+/**
  * Load the firewall module.
  *
  * @param obj The data model object.
@@ -430,6 +446,7 @@ static bool load_firewall_module(amxd_object_t* obj) {
 static bool load_modules(amxd_object_t* obj) {
     bool rv = true;
 
+    rv &= load_smb_module(obj);
     rv &= load_firewall_module(obj);
 
     return rv;
@@ -471,6 +488,7 @@ exit:
  * @return 0 on success.
  */
 static int cleanup(void) {
+    smb_destroy_firewall_rules();
     unload_modules();
     netmodel_cleanup();
     app.dm = NULL;
@@ -511,6 +529,7 @@ void _app_start(UNUSED const char* const sig_name,
     if(rv != AMXB_STATUS_OK) {
         SAH_TRACEZ_ERROR(ME, "Error scanning for USB device");
     }
+    smb_start_stop();
 }
 
 /**

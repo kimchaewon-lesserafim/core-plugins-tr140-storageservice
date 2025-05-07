@@ -134,6 +134,8 @@ int physicalmedium_delete_object(amxd_object_t* physicalmedium) {
         if((phy_ref != NULL) && (strncmp(phy_ref, amxc_string_get(&search, 0), strlen(amxc_string_get(&search, 0)) + 1) == 0)) {
             SAH_TRACEZ_NOTICE(ME, "Found linked %s.LogicalVolume.%d. --> umount it", GET_CHAR(get_config(), "active_storage"), amxd_object_get_index(logicalvolume));
             umount_volume(logicalvolume);
+            // reload smb config
+            smb_reload_conf();
         }
         free(phy_ref);
 
@@ -542,7 +544,10 @@ void do_lsblk_analysis(amxd_object_t* phyMedium, amxc_var_t* dev) {
             }
             if(logicalVolume != NULL) {
                 update_logicalvolume(phyMedium, logicalVolume, partFields);
-                mount_volume(phyMedium, logicalVolume, partFields[LSBLK_NAME_FIELD]);
+                if(mount_volume(phyMedium, logicalVolume, partFields[LSBLK_NAME_FIELD]) == 0) {
+                    // reload smb config
+                    smb_reload_conf();
+                }
             }
         }
         // free partFields

@@ -38,6 +38,16 @@ void init_user_accounts(void) {
         char* password = amxd_object_get_value(cstring_t, user, "Password", NULL);
         if((username != NULL) && (password != NULL) && strcmp(password, PASSWORD_EMPTY_STR)) {
 
+            // Propagate user info to smb (SMB will do pwd hashing)
+            amxc_var_t user_info;
+            amxc_var_init(&user_info);
+            amxc_var_set_type(&user_info, AMXC_VAR_ID_HTABLE);
+            amxc_var_add_key(cstring_t, &user_info, "username", username);
+            amxc_var_add_key(cstring_t, &user_info, "password", password);
+
+            smb_add_user(&user_info);
+            amxc_var_clean(&user_info);
+
             // Clear Password must not be saved
             amxd_object_set_value(cstring_t, user, "Password", PASSWORD_EMPTY_STR);
         }
@@ -77,6 +87,16 @@ void user_added(const amxc_var_t* data) {
     when_null_trace(password, exit, ERROR, "Failed to get password");
 
     SAH_TRACEZ_ERROR(ME, "User added [%s,*****]", username);
+
+    // Propagate user info to smb (SMB will do pwd hashing)
+    amxc_var_t user;
+    amxc_var_init(&user);
+    amxc_var_set_type(&user, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(cstring_t, &user, "username", username);
+    amxc_var_add_key(cstring_t, &user, "password", password);
+
+    smb_add_user(&user);
+    amxc_var_clean(&user);
 
     // Clear Password must not be saved
     amxd_object_set_value(cstring_t, user_object, "Password", PASSWORD_EMPTY_STR);
@@ -119,6 +139,17 @@ void user_info_changed(const amxc_var_t* data) {
         new_username = old_username;
         SAH_TRACEZ_ERROR(ME, "Password updated for [%s,*****]", old_username);
     }
+
+    // Propagate user info to smb (SMB will do pwd hashing)
+    amxc_var_t user;
+    amxc_var_init(&user);
+    amxc_var_set_type(&user, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(cstring_t, &user, "old_username", old_username);
+    amxc_var_add_key(cstring_t, &user, "new_username", new_username);
+    amxc_var_add_key(cstring_t, &user, "password", password);
+
+    smb_update_user(&user);
+    amxc_var_clean(&user);
 
     if(username_var == NULL) {
         // Clear Password must not be saved

@@ -42,6 +42,8 @@
 
     trace-zones = {
         "storage" =       "${default_trace_zone_level}",
+        "smbcontroller" = "${default_trace_zone_level}",
+        "smb" =           "${default_trace_zone_level}",
         "physicalmedium" ="${default_trace_zone_level}",
         "logicalvolume" = "${default_trace_zone_level}",
         "user" =          "${default_trace_zone_level}"
