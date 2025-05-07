@@ -122,6 +122,138 @@ void useraccount_changed(UNUSED const amxc_var_t* const data) {
 }
 
 /**
+ * Called when instances under `USB.USBHosts.Host.*Device.` are created.
+ *
+ * @param sig_name The signal name.
+ * @param data The data associated with the event.
+ * @param priv Private data.
+ */
+static void onAdd_subscription_callback(const char* const sig_name UNUSED,
+                                        const amxc_var_t* const data,
+                                        UNUSED void* const priv) {
+    int rv = 0;
+    char* ptr = NULL;
+    const char* interfaceClass = NULL;
+    char devPath[64] = {0};
+    const char* path = NULL;
+    amxc_var_t ret;
+    amxc_var_init(&ret);
+    when_null_trace(data, exit, ERROR, "Failed to get subscription data");
+    path = GETP_CHAR(data, "path");
+    when_null_trace(path, exit, ERROR, "Failed to get path");
+
+    ptr = strstr(path, "Configuration");
+    if(ptr == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to find Device Configuration for %s", path);
+        amxc_var_clean(&ret);
+        goto exit;
+    }
+    memset(devPath, '\0', sizeof(devPath));
+    strlcpy(devPath, path, ptr - path + 1);
+    rv = amxb_get(amxb_be_who_has("USB."), devPath, 0, &ret, 10);
+    if(rv) {
+        SAH_TRACEZ_ERROR(ME, "Failed to amxb_get for %s", devPath);
+        goto exit;
+    }
+    interfaceClass = GETP_CHAR(data, "parameters.InterfaceClass.to");
+    when_null_trace(interfaceClass, exit, ERROR, "Failed to get InterfaceClass");
+    if(strncmp(interfaceClass, DEV_STORAGE_CLASS, strlen(DEV_STORAGE_CLASS) + 1) == 0) {
+        const amxc_var_t* usb_dm = amxc_var_get_first(&ret);
+        const char* serialNumber = GET_CHAR(GET_ARG(usb_dm, devPath), "SerialNumber");
+        uint32_t vendorID = GET_UINT32(GET_ARG(usb_dm, devPath), "VendorID");
+        uint32_t productID = GET_UINT32(GET_ARG(usb_dm, devPath), "ProductID");
+        const char* sysfsId = GET_CHAR(GET_ARG(usb_dm, devPath), "SysfsId");
+        const char* sysDevName = GET_CHAR(GET_ARG(usb_dm, devPath), "SysDevName");
+        const char* usbVersion = GET_CHAR(GET_ARG(usb_dm, devPath), "USBVersion");
+        const char* deviceClass = GET_CHAR(GET_ARG(usb_dm, devPath), "DeviceClass");
+        const char* manufacturer = GET_CHAR(GET_ARG(usb_dm, devPath), "Manufacturer");
+        const char* productClass = GET_CHAR(GET_ARG(usb_dm, devPath), "ProductClass");
+        const char* usbPort = GET_CHAR(GET_ARG(usb_dm, devPath), "USBPort");
+
+        SAH_TRACEZ_NOTICE(ME, "Mass Storage %s-%s Added Usb:%s", sysfsId, sysDevName, usbVersion);
+
+        // Format internalID
+        amxc_string_t value;
+        amxc_string_init(&value, 0);
+        amxc_string_setf(&value, "%04x:%04x:%s", vendorID, productID, serialNumber);
+
+        amxd_object_t* phyMedium = find_physicalmedium(&value);
+        if(phyMedium == NULL) {
+            phyMedium = physicalmedium_create_object(&value);
+        }
+
+        amxc_var_t dev;
+        amxc_var_init(&dev);
+        amxc_var_set_type(&dev, AMXC_VAR_ID_HTABLE);
+        amxc_var_add_key(cstring_t, &dev, "deviceClass", deviceClass);
+        amxc_var_add_key(cstring_t, &dev, "manufacturer", manufacturer);
+        amxc_var_add_key(cstring_t, &dev, "productClass", productClass);
+        amxc_var_add_key(cstring_t, &dev, "serialNumber", serialNumber);
+        amxc_var_add_key(cstring_t, &dev, "USBVersion", usbVersion);
+        amxc_string_setf(&value, "Device.%s", devPath);
+        amxc_var_add_key(cstring_t, &dev, "devXPath", amxc_string_get(&value, 0));
+        amxc_var_add_key(uint32_t, &dev, "vendorID", vendorID);
+        amxc_var_add_key(uint32_t, &dev, "productID", productID);
+        amxc_var_add_key(cstring_t, &dev, "device", sysDevName);
+        amxc_var_add_key(cstring_t, &dev, "connectedPortXPath", usbPort);
+        amxc_var_add_key(cstring_t, &dev, "interfaceClass", DEV_STORAGE_CLASS);
+
+        if(phyMedium) {
+            fill_physicalmedium(phyMedium, &dev);
+        } else {
+            SAH_TRACEZ_ERROR(ME, "Error: Mass Storage %s-%s failed to Add Usb:%s", sysfsId, sysDevName, usbVersion);
+        }
+
+        amxc_string_clean(&value);
+        amxc_var_clean(&dev);
+    }
+exit:
+    amxc_var_clean(&ret);
+    return;
+}
+
+/**
+ * Called when instances under `USB.USBHosts.Host.*Device.` are removed.
+ *
+ * @param sig_name The signal name.
+ * @param data The data associated with the event.
+ * @param priv Private data.
+ */
+static void onDelete_subscription_callback(const char* const sig_name UNUSED,
+                                           const amxc_var_t* const data,
+                                           UNUSED void* const priv) {
+    const char* path = NULL;
+    when_null_trace(data, exit, ERROR, "Failed to get subscription data");
+    path = GETP_CHAR(data, "path");
+    when_null_trace(path, exit, ERROR, "Failed to get path");
+
+    if(strstr(path, "Configuration") == NULL) {
+        amxc_var_t* params = GET_ARG(data, "parameters");
+        const char* serialNumber = GETP_CHAR(params, "SerialNumber");
+        uint32_t vendorID = GET_UINT32(params, "VendorID");
+        uint32_t productID = GET_UINT32(params, "ProductID");
+        const char* sysfsId = GET_CHAR(params, "SysfsId");
+        const char* sysDevName = GET_CHAR(params, "SysDevName");
+        const char* usbVersion = GET_CHAR(params, "USBVersion");
+
+        // Format internalID
+        amxc_string_t value;
+        amxc_string_init(&value, 0);
+        amxc_string_setf(&value, "%04x:%04x:%s", vendorID, productID, serialNumber);
+
+        SAH_TRACEZ_NOTICE(ME, "Mass Storage %s-%s delete Usb:%s", sysfsId, sysDevName, usbVersion);
+        amxd_object_t* phyMedium = find_physicalmedium(&value);
+        if(phyMedium) {
+            physicalmedium_delete_object(phyMedium);
+        }
+
+        amxc_string_clean(&value);
+    }
+exit:
+    return;
+}
+
+/**
  * Load a module.
  *
  * @param dir The directory containing the module.
@@ -238,9 +370,24 @@ static int cleanup(void) {
 void _app_start(UNUSED const char* const sig_name,
                 UNUSED const amxc_var_t* const data,
                 UNUSED void* const priv) {
+    int rv = 0;
     SAH_TRACEZ_NOTICE(ME, "app-start");
     load_modules(amxd_dm_findf(get_dm(), "StorageService."));
     init_user_accounts();
+
+    rv = amxb_subscribe(amxb_be_who_has("USB."), "USB.USBHosts.Host.",
+                        "notification == 'dm:object-changed' && path matches 'USB.USBHosts.Host.[0-9]+.Device.[0-9]+.Configuration.[0-9].Interface.[0-9].$' && contains('parameters.InterfaceClass')",
+                        onAdd_subscription_callback,
+                        NULL);
+    if(rv != AMXB_STATUS_OK) {
+        SAH_TRACEZ_ERROR(ME, "Error subscribing to add USB.USBHosts.Host.*Device.");
+    }
+
+    rv = amxb_subscribe(amxb_be_who_has("USB."), "USB.USBHosts.Host.*.Device.",
+                        "notification in ['dm:instance-removed']", onDelete_subscription_callback, NULL);
+    if(rv != AMXB_STATUS_OK) {
+        SAH_TRACEZ_ERROR(ME, "Error subscribing to remove USB.USBHosts.Host.*Device.");
+    }
 }
 
 /**
