@@ -533,6 +533,13 @@ void get_uniq_name(char* name, char* uuid);
 const char* get_part_type(const char* fileSystem);
 
 /**
+ * @brief Perform a disk check for errors.
+ *
+ * @param logicalVolume The object pointer to check.
+ */
+void do_disk_check(amxd_object_t* logicalVolume);
+
+/**
  * @brief Set the partition used space.
  *
  * @param logicalVolume The object pointer.

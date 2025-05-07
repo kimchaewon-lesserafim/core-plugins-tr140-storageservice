@@ -138,6 +138,49 @@ exit:
 }
 
 /**
+ * Perform a disk check for errors.
+ *
+ * @param logicalVolume The logical volume object to check.
+ */
+void do_disk_check(amxd_object_t* logicalVolume) {
+    FILE* fp = NULL;
+    char results[1024] = {0};
+    char* mountPoint = NULL;
+    char* name = NULL;
+    amxc_string_t cmd;
+    amxc_string_init(&cmd, 0);
+
+    when_null_trace(logicalVolume, exit, ERROR, "%s.LogicalVolume. object is NULL", GET_CHAR(get_config(), "active_storage"));
+
+    mountPoint = amxd_object_get_value(cstring_t, logicalVolume, "MountPoint", NULL);
+    name = amxd_object_get_value(cstring_t, logicalVolume, "Name", NULL);
+    when_null_trace(mountPoint, exit, ERROR, "Problem get MountPoint ");
+    when_null_trace(name, exit, ERROR, "Problem get Name ");
+
+    SAH_TRACEZ_NOTICE(ME, "Run Disk Check process on %s", mountPoint);
+
+    amxc_string_setf(&cmd, "%s %s", CHECK_DISK_BIN_NAME, mountPoint);
+    fp = popen(amxc_string_get(&cmd, 0), "r");
+    when_null_trace(fp, error, ERROR, "Failed to run Disk Check process on %s", mountPoint);
+    while(fgets(results, sizeof(results), fp) != NULL) {
+        int rv = atoi(results);
+        when_false(rv == 0, error);
+    }
+    pclose(fp);
+    SAH_TRACEZ_NOTICE(ME, "Disk of Logical Volume (%s) is error free ", mountPoint);
+    amxd_object_set_value(cstring_t, logicalVolume, "Status", "Online");
+    goto exit;
+error:
+    SAH_TRACEZ_ERROR(ME, "%s or some of its subdirectories are inaccessible due to data corruption on disk", mountPoint);
+    SAH_TRACEZ_ERROR(ME, "Set status of Logical Volume (%s) to ERROR ", name);
+    amxd_object_set_value(cstring_t, logicalVolume, "Status", "Error");
+exit:
+    free(mountPoint);
+    free(name);
+    amxc_string_clean(&cmd);
+}
+
+/**
  * Clean up ghost logical volumes.
  */
 void clean_ghost_logicalvolume(void) {
@@ -435,6 +478,9 @@ int mount_volume(UNUSED amxd_object_t* phyMedium, amxd_object_t* logicalVolume, 
     set_fs_usedspace(logicalVolume, amxc_string_get(&mountPoint, 0));
 
 mounted:
+    // Do disk check
+    do_disk_check(logicalVolume);
+
     // Do disk check
     do_disk_check(logicalVolume);
 

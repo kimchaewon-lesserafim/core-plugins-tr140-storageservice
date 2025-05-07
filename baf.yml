@@ -47,9 +47,11 @@ configs:
 makefiles:
   compile:
     - directory: "src"
+    - directory: "checkdisk/src"
   clean:
     - directory: "src"
     - directory: "doc"
+    - directory: "checkdisk/src"
   doc:
     - directory: "doc"
       target: "doc"
@@ -58,6 +60,10 @@ artifacts:
   - source: "output/$(MACHINE)/$(COMPONENT).so"
     destination: "/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so"
     permissions: "0755"
+    version: False
+  - source: "output/$(MACHINE)/checkdisk"
+    destination: "/usr/bin/checkdisk"
+    permissions: "0766"
     version: False
 
   - source: "odl/$(COMPONENT).odl"
