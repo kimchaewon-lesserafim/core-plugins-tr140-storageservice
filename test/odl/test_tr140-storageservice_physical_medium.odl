@@ -1,0 +1,13 @@
+%populate {
+    object 'StorageService.1' {
+        object PhysicalMedium {
+               instance add(1) {
+                        parameter Capacity = 29509;
+                        parameter Name = "Kingston";
+                        parameter Device = "/dev/sda";
+                        parameter ProductClass = "DataTraveler 3.0";
+                        parameter DeviceReference = "USB.USBHosts.Host.2.Device.1.";
+               }
+        }
+    }
+}

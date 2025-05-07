@@ -26,6 +26,7 @@ all:
 
 clean:
 	$(MAKE) -C src clean
+	$(MAKE) -C test clean
 	$(MAKE) -C doc clean
 	$(MAKE) -C mod-smb-amx/src clean
 	$(MAKE) -C checkdisk/src clean
@@ -100,4 +101,8 @@ doc:
 	amxo-xml-to -x html -o output-dir=output/html -o title="$(COMPONENT)" -o version=$(VERSION) -o sub-title="Datamodel reference" output/xml/*.xml
 	amxo-xml-to -x confluence -o output-dir=output/confluence -o title="$(COMPONENT)" -o version=$(VERSION) -o sub-title="Datamodel reference" output/xml/*.xml
 
-.PHONY: all clean changelog install package doc
+test:
+	$(MAKE) -C test run
+	$(MAKE) -C test coverage
+
+.PHONY: all clean changelog install package doc test

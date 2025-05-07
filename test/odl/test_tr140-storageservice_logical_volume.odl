@@ -1,0 +1,18 @@
+%populate {
+    object 'StorageService.1' {
+        object LogicalVolume {
+               instance add(1) {
+                        parameter Enable = true;
+                        parameter Status = "Online";
+                        parameter Capacity = 29509;
+                        parameter Name = "KINGSTON";
+                        parameter Device = "/dev/sda1";
+                        parameter SambaShareName = "KINGSTON";
+                        parameter MountPoint = "/mnt/KINGSTON";
+                        parameter UUID = "e484bf50-bc98-497e-9fb9-c5a8401484fa";
+                        parameter FileSystem = "EXT3";
+                        parameter PhysicalReference = "Services.StorageService.1.PhysicalMedium.1.";
+               }
+        }
+    }
+}

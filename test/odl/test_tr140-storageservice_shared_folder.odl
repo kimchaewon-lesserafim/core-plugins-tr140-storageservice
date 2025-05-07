@@ -1,0 +1,43 @@
+%populate {
+    object 'StorageService.1' {
+        object PhysicalMedium {
+               instance add(1) {
+                        parameter Capacity = 29509;
+                        parameter Name = "Kingston";
+                        parameter Device = "/dev/sda";
+                        parameter ProductClass = "DataTraveler 3.0";
+                        parameter DeviceReference = "USB.USBHosts.Host.2.Device.1.";
+               }
+        }
+        object LogicalVolume {
+               instance add(1) {
+                        parameter Enable = true;
+                        parameter Status = "Online";
+                        parameter Capacity = 29509;
+                        parameter Name = "KINGSTON";
+                        parameter Device = "/dev/sda1";
+                        parameter SambaShareName = "KINGSTON";
+                        parameter MountPoint = "/mnt/KINGSTON";
+                        parameter UUID = "e484bf50-bc98-497e-9fb9-c5a8401484fa";
+                        parameter FileSystem = "EXT3";
+                        parameter PhysicalReference = "StorageService.1.PhysicalMedium.1.";
+                        object Folder {
+                            instance add(1) {
+                                parameter Enable = true;
+                                parameter SMBAccess = true;
+                                parameter UserAccountAccess = 2;
+                                parameter FolderShareName = "KINGSTON";
+                                parameter Name = "/mnt/KINGSTON";
+                                object UserAccess {
+                                    instance add(1) {
+                                        parameter Enable = true;
+                                        parameter Permissions = 7;
+                                        parameter UserReference = "StorageService.1.UserAccount.1.";
+                                    }
+                                }
+                            }
+                        }
+               }
+        }
+    }
+}
