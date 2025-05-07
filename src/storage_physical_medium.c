@@ -113,6 +113,7 @@ int physicalmedium_delete_object(amxd_object_t* physicalmedium) {
     int rv = 0;
     int index;
     char* physicalmedium_path = NULL;
+    amxd_object_t* logicalvolumes = NULL;
     amxd_trans_t trans;
     amxc_string_t search;
     amxc_string_init(&search, 0);
@@ -121,9 +122,22 @@ int physicalmedium_delete_object(amxd_object_t* physicalmedium) {
     physicalmedium_path = amxd_object_get_path(physicalmedium, AMXD_OBJECT_INDEXED);
     when_null_trace(physicalmedium_path, exit, ERROR, "Failed to get phyMedium path");
 
-    amxc_string_setf(&search, "Device.Services.%s.", physicalmedium_path);
+    amxc_string_setf(&search, "%s.", physicalmedium_path);
     SAH_TRACEZ_NOTICE(ME, "Try to delete %s ...", amxc_string_get(&search, 0));
 
+    // Remove associated logical volumes
+    logicalvolumes = amxd_dm_findf(get_dm(), "%s.LogicalVolume.", GET_CHAR(get_config(), "active_storage"));
+    amxc_llist_for_each(it, (&logicalvolumes->instances)) {
+        amxd_object_t* logicalvolume = amxc_llist_it_get_data(it, amxd_object_t, it);
+
+        char* phy_ref = amxd_object_get_value(cstring_t, logicalvolume, "PhysicalReference", NULL);
+        if((phy_ref != NULL) && (strncmp(phy_ref, amxc_string_get(&search, 0), strlen(amxc_string_get(&search, 0)) + 1) == 0)) {
+            SAH_TRACEZ_NOTICE(ME, "Found linked %s.LogicalVolume.%d. --> umount it", GET_CHAR(get_config(), "active_storage"), amxd_object_get_index(logicalvolume));
+            umount_volume(logicalvolume);
+        }
+        free(phy_ref);
+
+    }
     amxd_trans_init(&trans);
     amxd_trans_select_pathf(&trans, "%s.PhysicalMedium.", GET_CHAR(get_config(), "active_storage"));
     index = amxd_object_get_index(physicalmedium);
@@ -314,6 +328,35 @@ exit:
 }
 
 /**
+ * Get the device's name fomr the system path (e,g. /dev/sda1 will return sda1).
+ *
+ * @param device The device path.
+ * @param fielddIndex The device field index.
+ * @param fields The device name to return.
+ * @return 0 on success, 1 on failure.
+ */
+void get_device_name(const char* device, char* device_name) {
+    size_t size = 0;
+    when_null_trace(device, exit, ERROR, "Failed device is NULL");
+    size = strlen(device);
+    // Find the last '/' in the device path
+    const char* last_slash = strrchr(device, '/');
+    if(last_slash) {
+        // Copy the part after the last '/' into device_name
+        strlcpy(device_name, last_slash + 1, size - 1);
+        device_name[size - 1] = '\0'; // Ensure null-termination
+    } else {
+        // If no '/' is found, assume the input is already the device name
+        strlcpy(device_name, device, size - 1);
+        device_name[size - 1] = '\0'; // Ensure null-termination
+    }
+exit:
+    if(size == 0) {
+        strlcpy(device_name, DEFAULT_DEV_NAME, strlen(DEFAULT_DEV_NAME));
+    }
+}
+
+/**
  * Get the device's specific field information.
  *
  * @param device The device name.
@@ -439,7 +482,7 @@ void do_lsblk_analysis(amxd_object_t* phyMedium, amxc_var_t* dev) {
     trim_str(name);
     if(strlen(name) == 0) {
         int index = amxd_object_get_index(phyMedium);
-        snprintf(name, sizeof(name), "%s_%d", DEFUALT_DEV_NAME, index);
+        snprintf(name, sizeof(name), "%s_%d", DEFAULT_DEV_NAME, index);
     }
     amxd_trans_set_value(cstring_t, &trans, "Name", name);
 
@@ -499,6 +542,7 @@ void do_lsblk_analysis(amxd_object_t* phyMedium, amxc_var_t* dev) {
             }
             if(logicalVolume != NULL) {
                 update_logicalvolume(phyMedium, logicalVolume, partFields);
+                mount_volume(phyMedium, logicalVolume, partFields[LSBLK_NAME_FIELD]);
             }
         }
         // free partFields

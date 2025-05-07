@@ -18,8 +18,11 @@
         directory = "${storage-path}/odl"
     };
 
+    // default storage service
+    active_storage = "StorageService.1";
+
     pcm_svc_config = {
-        "Objects" = "StorageService",
+        "Objects" = "${active_storage}",
         "BackupFiles" = "StorageService"
     };
 
@@ -43,12 +46,6 @@
         "logicalvolume" = "${default_trace_zone_level}",
         "user" =          "${default_trace_zone_level}"
     };
-
-   // default value(s) for Device.IP.Interface reference
-    ip_intf_lan = "Device.IP.Interface.3.";
-    
-    // default storage service
-    active_storage = "StorageService.1";
 }
 #include "global_ip_interfaces.odl";
 

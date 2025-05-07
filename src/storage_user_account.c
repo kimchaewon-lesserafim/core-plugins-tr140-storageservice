@@ -117,8 +117,10 @@ void user_info_changed(const amxc_var_t* data) {
     } else {
         old_username = GET_CHAR(amxd_object_get_param_value(user_object, "Username"), NULL);
         new_username = old_username;
-
         SAH_TRACEZ_ERROR(ME, "Password updated for [%s,*****]", old_username);
+    }
+
+    if(username_var == NULL) {
         // Clear Password must not be saved
         amxd_object_set_value(cstring_t, user_object, "Password", PASSWORD_EMPTY_STR);
     }

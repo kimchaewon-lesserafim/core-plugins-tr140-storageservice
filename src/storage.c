@@ -84,6 +84,7 @@ char* trim_str(char* str) {
  */
 void logicalvolume_changed(const amxc_var_t* const data) {
     int index = 0;
+    bool enable = false;
     amxd_object_t* logicalvolume = NULL;
 
     when_null_trace(data, exit, ERROR, "logicalvolume data is NULL");
@@ -93,6 +94,23 @@ void logicalvolume_changed(const amxc_var_t* const data) {
     index = amxd_object_get_index(logicalvolume);
     when_false_trace(index > 0, exit, ERROR, "Index of the LogicalVolume object is < 0.");
 
+    enable = amxd_object_get_value(bool, logicalvolume, "Enable", NULL);
+    if(enable) {
+        char name[PATH_MAX];
+        char* ref = amxd_object_get_value(cstring_t, logicalvolume, "PhysicalReference", NULL);
+        char* device = amxd_object_get_value(cstring_t, logicalvolume, "Device", NULL);
+        when_null_trace(ref, exit, ERROR, "Problem get PhysicalReference ");
+        amxd_object_t* phyMedium = amxd_dm_findf(get_dm(), "%s", strstr(ref, "StorageService."));
+        when_null_trace(phyMedium, exit, ERROR, "Problem amxd_dm_findf ");
+        free(ref);
+        device = amxd_object_get_value(cstring_t, logicalvolume, "Device", NULL);
+        when_null_trace(device, exit, ERROR, "Problem get Device");
+        get_device_name(device, name);
+        mount_volume(phyMedium, logicalvolume, name);
+        free(device);
+    } else {
+        umount_volume(logicalvolume);
+    }
 exit:
     return;
 }
@@ -254,6 +272,106 @@ exit:
 }
 
 /**
+ * @brief
+ * Function that lookup to USB.USBHosts.Host.*.Device. and update PhysicalMedium list
+ *
+ * @return 0 on success, non-zero on failure.
+ */
+static int scan_usb_storage_devices(void) {
+    int rv = -1;
+    amxc_var_t ret;
+    amxc_var_t* device_list = NULL;
+    amxb_bus_ctx_t* bus_ctx = amxb_be_who_has("USB.");
+
+    when_null_trace(bus_ctx, exit, ERROR, "Failed to get amxb bus_ctx");
+
+    amxc_var_init(&ret);
+    rv = amxb_get(bus_ctx, "USB.USBHosts.Host.*.Device.", 0, &ret, 5);
+
+    when_false_trace(rv == AMXB_STATUS_OK, exit, ERROR, "Failed to get USB.USBHosts.Host.*.Device.");
+
+    device_list = amxc_var_get_first(&ret);
+    when_null_trace(device_list, exit, ERROR, "Empty device list");
+
+    SAH_TRACEZ_NOTICE(ME, "Updating PhysicalMedium list ...");
+
+    amxc_var_for_each(device, device_list) {
+        amxc_string_t value;
+        amxc_var_t intf_var;
+        amxc_string_init(&value, 0);
+        amxc_var_init(&intf_var);
+
+        const char* dev_path = amxc_var_key(device);
+        const char* serialNumber = GET_CHAR(device, "SerialNumber");
+        uint32_t vendorID = GET_UINT32(device, "VendorID");
+        uint32_t productID = GET_UINT32(device, "SerialNumber");
+        const char* sysfsId = GET_CHAR(device, "SysfsId");
+        const char* sysDevName = GET_CHAR(device, "SysDevName");
+        const char* usbVersion = GET_CHAR(device, "USBVersion");
+        const char* deviceClass = GET_CHAR(device, "DeviceClass");
+        const char* manufacturer = GET_CHAR(device, "Manufacturer");
+        const char* productClass = GET_CHAR(device, "ProductClass");
+        const char* usbPort = GET_CHAR(device, "USBPort");
+        const char* interfaceClass = NULL;
+
+        if((serialNumber == NULL) || (sysfsId == NULL) || (sysDevName == NULL) || (deviceClass == NULL) ||
+           (usbVersion == NULL) || (manufacturer == NULL) || (productClass == NULL) || (usbPort == NULL)) {
+            continue;
+        }
+
+        SAH_TRACEZ_ERROR(ME, "Mass Storage %s-%s Added Usb:%s", sysfsId, sysDevName, usbVersion);
+
+        // Format internalID
+        amxc_string_setf(&value, "%04x:%04x:%s", vendorID, productID, serialNumber);
+
+        amxd_object_t* phyMedium = find_physicalmedium(&value);
+        if(phyMedium == NULL) {
+            phyMedium = physicalmedium_create_object(&value);
+        }
+
+        amxc_string_setf(&value, "%sConfiguration.*.Interface.", dev_path);
+        rv = amxb_get(bus_ctx, amxc_string_get(&value, 0), 0, &intf_var, 1);
+        if(rv == AMXB_STATUS_OK) {
+            amxc_var_t* intf_list = amxc_var_get_first(&intf_var);
+            if(intf_list == NULL) {
+                continue;
+            }
+            amxc_var_for_each(intf, intf_list) {
+                interfaceClass = GET_CHAR(intf, "InterfaceClass");
+                if(interfaceClass != NULL) {
+                    break;
+                }
+            }
+            if((interfaceClass != NULL) && (strncmp(interfaceClass, DEV_STORAGE_CLASS, strlen(DEV_STORAGE_CLASS) + 1) == 0)) {
+                amxc_var_t dev;
+                amxc_var_init(&dev);
+                amxc_var_set_type(&dev, AMXC_VAR_ID_HTABLE);
+                amxc_var_add_key(cstring_t, &dev, "deviceClass", deviceClass);
+                amxc_var_add_key(cstring_t, &dev, "manufacturer", manufacturer);
+                amxc_var_add_key(cstring_t, &dev, "productClass", productClass);
+                amxc_var_add_key(cstring_t, &dev, "serialNumber", serialNumber);
+                amxc_var_add_key(cstring_t, &dev, "USBVersion", usbVersion);
+                amxc_string_setf(&value, "Device.%s", dev_path);
+                amxc_var_add_key(cstring_t, &dev, "devXPath", amxc_string_get(&value, 0));
+                amxc_var_add_key(uint32_t, &dev, "vendorID", vendorID);
+                amxc_var_add_key(uint32_t, &dev, "productID", productID);
+                amxc_var_add_key(cstring_t, &dev, "device", sysDevName);
+                amxc_var_add_key(cstring_t, &dev, "connectedPortXPath", usbPort);
+                amxc_var_add_key(cstring_t, &dev, "interfaceClass", DEV_STORAGE_CLASS);
+
+                fill_physicalmedium(phyMedium, &dev);
+                amxc_var_clean(&dev);
+            }
+        }
+        amxc_var_clean(&intf_var);
+        amxc_string_clean(&value);
+    }
+exit:
+    amxc_var_clean(&ret);
+    return rv;
+}
+
+/**
  * Load a module.
  *
  * @param dir The directory containing the module.
@@ -387,6 +505,11 @@ void _app_start(UNUSED const char* const sig_name,
                         "notification in ['dm:instance-removed']", onDelete_subscription_callback, NULL);
     if(rv != AMXB_STATUS_OK) {
         SAH_TRACEZ_ERROR(ME, "Error subscribing to remove USB.USBHosts.Host.*Device.");
+    }
+
+    rv = scan_usb_storage_devices();
+    if(rv != AMXB_STATUS_OK) {
+        SAH_TRACEZ_ERROR(ME, "Error scanning for USB device");
     }
 }
 

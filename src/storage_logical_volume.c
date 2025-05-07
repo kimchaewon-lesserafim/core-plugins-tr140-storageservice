@@ -261,6 +261,259 @@ void del_root_folder(amxd_object_t* logicalVolume) {
 #endif
 
 /**
+ * Check if Volume is Mounted.
+ *
+ * @param device The system device path.
+ * @param mount_point The mount point.
+ * @return 1 if mounted, zero otherwise failure.
+ */
+static int is_mounted(const char* device, const char* mount_point) {
+    FILE* mounts;
+    struct mntent* ent;
+
+    // Open /proc/mounts to read the list of mounted filesystems
+    mounts = setmntent("/proc/mounts", "r");
+    if(!mounts) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do setmntent");
+        return 0;
+    }
+
+    // Iterate through each mounted filesystem
+    while((ent = getmntent(mounts)) != NULL) {
+        // Check if the device matches
+        if(strcmp(ent->mnt_fsname, device) == 0) {
+            // Optionally, check if the mount point matches
+            if((mount_point == NULL) || (strcmp(ent->mnt_dir, mount_point) == 0)) {
+                endmntent(mounts);
+                return 1; // Device is mounted
+            }
+        }
+    }
+
+    endmntent(mounts);
+    return 0; // Device is not mounted
+}
+
+/**
+ * Mount a volume.
+ *
+ * @param phyMedium The physical medium object.
+ * @param logicalVolume The logical volume object.
+ * @param name The name of the volume.
+ * @return 0 on success, non-zero on failure.
+ */
+int mount_volume(UNUSED amxd_object_t* phyMedium, amxd_object_t* logicalVolume, const char* name) {
+    int ret = 0;
+    FILE* fp = NULL;
+    char umask[20] = {0};
+    char options[64] = {0};
+    char* fileSystem = amxd_object_get_value(cstring_t, logicalVolume, "FileSystem", NULL);
+    char* device = amxd_object_get_value(cstring_t, logicalVolume, "Device", NULL);
+    char* status = amxd_object_get_value(cstring_t, logicalVolume, "Status", NULL);
+    amxc_string_t cmd;
+    amxc_string_t mountPoint;
+    amxc_string_init(&cmd, 0);
+    amxc_string_init(&mountPoint, 0);
+
+    when_null_trace(phyMedium, error, ERROR, "phyMedium is NULL");
+    when_null_trace(logicalVolume, error, ERROR, "logicalVolume is NULL");
+    when_null_trace(name, error, ERROR, "name is NULL");
+    when_null_trace(fileSystem, error, ERROR, "Problem get FileSystem ");
+    when_null_trace(device, error, ERROR, "Problem get Device ");
+    when_null_trace(status, error, ERROR, "Problem get Status ");
+
+    strlcpy(umask, "umask=0000", sizeof(umask));
+
+    amxc_string_setf(&mountPoint, "/mnt/%s", name);
+    amxd_object_set_value(cstring_t, logicalVolume, "MountPoint", amxc_string_get(&mountPoint, 0));
+
+    if(is_mounted(device, amxc_string_get(&mountPoint, 0))) {
+        if(strncmp(status, "Offline", strlen("Offline") + 1) == 0) {
+            amxd_object_set_value(cstring_t, logicalVolume, "Status", "Online");
+        }
+        SAH_TRACEZ_ERROR(ME, "Volume already mounted");
+        goto mounted;
+    }
+
+    SAH_TRACEZ_NOTICE(ME, "Mount partition %s...", device);
+
+    // Create mount point directory
+    ret = mkdir(amxc_string_get(&mountPoint, 0),
+                S_IRWXU | S_IRWXG | S_IROTH | S_IWOTH | S_IXOTH);
+    if((ret != 0) && (errno != EEXIST)) {
+        SAH_TRACEZ_ERROR(ME, "mkdir failed creating directory : %d", errno);
+        goto error;
+    }
+    // Get UID from username
+    struct passwd* pwd = getpwnam(STORAGE_MOUNT_DIR_USER);
+    if(pwd == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do getpwnam : %d", errno);
+        goto error;
+    }
+    uid_t uid = pwd->pw_uid;
+
+    // Get GID from groupname
+    struct group* grp = getgrnam(STORAGE_MOUNT_DIR_GROUP);
+    if(grp == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do getgrnam : %d", errno);
+        goto error;
+    }
+    gid_t gid = grp->gr_gid;
+    if(strlen(umask)) {
+        snprintf(options, sizeof(options), "%s,gid=%d,uid=%d", umask, gid, uid);
+    } else {
+        snprintf(options, sizeof(options), "gid=%d,uid=%d", gid, uid);
+    }
+
+    ret = chown(amxc_string_get(&mountPoint, 0), uid, gid);
+    if(ret) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do chown : %d", errno);
+        goto error;
+    }
+
+    if(strncmp(fileSystem, "NTFS", strlen("NTFS") + 1) == 0) {
+        // Mount NTFS disk
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+        ret = mount(device,
+                    amxc_string_get(&mountPoint, 0),
+                    NTFS_3G_PARTTYPE, MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+#else
+        amxc_string_setf(&cmd, "ntfs-3g -o nosuid,noexec,nodev,big_writes %s %s", device, amxc_string_get(&mountPoint, 0));
+        SAH_TRACEZ_NOTICE(ME, "Running %s", amxc_string_get(&cmd, 0));
+        fp = popen(amxc_string_get(&cmd, 0), "r");
+        if(fp == NULL) {
+            SAH_TRACEZ_ERROR(ME, "Failed to do ntfs-3g mount >> try system mount");
+            ret = mount(device,
+                        amxc_string_get(&mountPoint, 0),
+                        get_part_type(fileSystem), MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+        }
+        pclose(fp);
+#endif
+    } else if((strncmp(fileSystem, "HFS", strlen("HFS") + 1) == 0) || (strncmp(fileSystem, "HFSPLUS", strlen("HFSPLUS") + 1) == 0)) {
+        // Perform HFS disk check
+        amxc_string_setf(&cmd, "%s %s %s", FSCK_HFSPLUS, FSCK_HFSPLUS_OPT, device);
+        SAH_TRACEZ_NOTICE(ME, "Running %s", amxc_string_get(&cmd, 0));
+        fp = popen(amxc_string_get(&cmd, 0), "r");
+        when_null_trace(fp, error, ERROR, "Failed to do %s ", FSCK_HFSPLUS);
+        pclose(fp);
+        // Mount HFS disk
+        if(strncmp(fileSystem, "HFSPLUS", strlen("HFSPLUS") + 1) == 0) {
+            amxc_string_setf(&cmd, "mount -t hfsplus -o nosuid,noexec,nodev,force,rw,noatime,%s %s %s", options, device, amxc_string_get(&mountPoint, 0));
+            SAH_TRACEZ_NOTICE(ME, "Running %s", amxc_string_get(&cmd, 0));
+            fp = popen(amxc_string_get(&cmd, 0), "r");
+            when_null_trace(fp, error, ERROR, "Failed to do %s ", FSCK_HFSPLUS);
+            pclose(fp);
+            chmod(amxc_string_get(&mountPoint, 0), S_IRWXU | S_IRWXG | S_IROTH | S_IWOTH | S_IXOTH);
+        } else {
+            ret = mount(device,
+                        amxc_string_get(&mountPoint, 0),
+                        get_part_type(fileSystem),
+                        MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+        }
+    } else if(strncmp(fileSystem, "EXFAT", strlen("EXFAT") + 1) == 0) {
+        // Mount EXFAT disk
+        SAH_TRACEZ_NOTICE(ME, "Mounting %s with type: %s, with options: %s", amxc_string_get(&mountPoint, 0), fileSystem, options);
+        ret = mount(device,
+                    amxc_string_get(&mountPoint, 0),
+                    EXFAT_PARTTYPE, MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+    } else {
+        if((strncmp(fileSystem, "EXT2", strlen("EXT2") + 1) == 0) ||
+           (strncmp(fileSystem, "EXT3", strlen("EXT3") + 1) == 0) ||
+           (strncmp(fileSystem, "EXT4", strlen("EXT4") + 1) == 0)) {
+            options[0] = '\0'; // ext mount do not use umask option
+            SAH_TRACEZ_NOTICE(ME, "Clearing options for EXT2/EXT3/EXT4 options: %s", options);
+        }
+        // Mount OTHER FS disk
+        SAH_TRACEZ_NOTICE(ME, "Mounting %s with type: %s, with options: %s", amxc_string_get(&mountPoint, 0), fileSystem, options);
+        ret = mount(device,
+                    amxc_string_get(&mountPoint, 0),
+                    get_part_type(fileSystem), MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+    }
+    when_false(ret == 0, error);
+
+    SAH_TRACEZ_NOTICE(ME, "Partition %s has been mounted correctly", device);
+    set_fs_usedspace(logicalVolume, amxc_string_get(&mountPoint, 0));
+
+mounted:
+    // Do disk check
+    do_disk_check(logicalVolume);
+
+    update_folders(logicalVolume);
+
+#ifdef STORAGE_FEATURE_FOLDER_AUTO_ADD_DEVICE_ROOT
+    add_root_folder(logicalVolume, amxc_string_get(&mountPoint, 0));
+#endif
+    goto exit;
+error:
+    SAH_TRACEZ_ERROR(ME, "Failed mounting %s", device);
+exit:
+    free(fileSystem);
+    free(device);
+    free(status);
+    amxc_string_clean(&mountPoint);
+    amxc_string_clean(&cmd);
+    return ret;
+}
+
+/**
+ * Unmount a volume.
+ *
+ * @param logicalVolume The logical volume object.
+ * @return 0 on success, non-zero on failure.
+ */
+int umount_volume(amxd_object_t* logicalVolume) {
+    int ret = 0;
+    char* mountPoint = amxd_object_get_value(cstring_t, logicalVolume, "MountPoint", NULL);
+    char* device = amxd_object_get_value(cstring_t, logicalVolume, "Device", NULL);
+    char* fileSystem = amxd_object_get_value(cstring_t, logicalVolume, "FileSystem", NULL);
+    when_null_trace(logicalVolume, exit, ERROR, "logicalVolume is NULL");
+    when_null_trace(mountPoint, exit, ERROR, "Problem get MountPoint ");
+    when_null_trace(device, exit, ERROR, "Problem get Device ");
+    when_null_trace(fileSystem, exit, ERROR, "Problem get FileSystem ");
+    if(strlen(mountPoint) == 0) {
+        SAH_TRACEZ_NOTICE(ME, "Volume is not mounted");
+        goto exit;
+    }
+
+    SAH_TRACEZ_NOTICE(ME, "Umount %s...", mountPoint);
+    if(strncmp(fileSystem, "HFS", strlen("HFS") + 1) == 0) {
+        FILE* fp = NULL;
+        amxc_string_t cmd;
+        amxc_string_init(&cmd, 0);
+        // Sometimes umount2 may fail for HFS. Try to use mount
+        amxc_string_setf(&cmd, "umount %s -fl --fake", mountPoint);
+        SAH_TRACEZ_NOTICE(ME, "Running %s", amxc_string_get(&cmd, 0));
+        fp = popen(amxc_string_get(&cmd, 0), "r");
+        amxc_string_clean(&cmd);
+        if(fp == NULL) {
+            SAH_TRACEZ_ERROR(ME, "Failed to umount %s ", mountPoint);
+            ret = -1;
+        } else {
+            pclose(fp);
+            ret = 0;
+        }
+    } else {
+        ret = umount2(mountPoint, MNT_DETACH);
+    }
+    if(ret < 0) {
+        SAH_TRACEZ_ERROR(ME, "Failed umount partition %s", device);
+        goto exit;
+    }
+    rmdir(mountPoint);
+    amxd_object_set_value(cstring_t, logicalVolume, "MountPoint", "");
+    amxd_object_set_value(cstring_t, logicalVolume, "Status", "Offline");
+
+#ifdef STORAGE_FEATURE_FOLDER_AUTO_ADD_DEVICE_ROOT
+    del_root_folder(logicalVolume);
+#endif
+exit:
+    free(fileSystem);
+    free(device);
+    free(mountPoint);
+    return ret;
+}
+
+/**
  * Delete a logical volume object.
  *
  * @param logicalvolume The logical volume object to delete.
@@ -277,6 +530,8 @@ int logicalvolume_delete_object(amxd_object_t* logicalvolume) {
 
     index = amxd_object_get_index(logicalvolume);
     SAH_TRACEZ_NOTICE(ME, "Removing %s.LogicalVolume.%d...", active_storage, index);
+    // First umount volume
+    umount_volume(logicalvolume);
 
     amxd_trans_init(&trans);
     amxd_trans_select_pathf(&trans, "%s.LogicalVolume.", active_storage);
@@ -314,6 +569,7 @@ amxd_object_t* logicalvolume_create_object(const char* uuid) {
     amxd_trans_add_inst(&trans, 0, NULL);
     amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
     amxd_trans_set_value(cstring_t, &trans, "UUID", uuid);
+    amxd_trans_set_value(bool, &trans, "Enable", true);
 
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);

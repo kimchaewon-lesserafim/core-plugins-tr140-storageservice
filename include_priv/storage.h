@@ -401,6 +401,7 @@ extern "C" {
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <mntent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/version.h>
@@ -408,7 +409,11 @@ extern "C" {
 #include <grp.h>
 #include <ctype.h>
 #include <stdint.h>
+#if !defined(__GLIBC__) || (__GLIBC__ < 2) || (__GLIBC__ == 2 && __GLIBC_MINOR__ < 38) || !defined(__USE_MISC) || (__USE_MISC != 1)
+/* __USE_MISC		Define things from 4.3BSD or System V Unix.*/
 #include <bsd/string.h>
+#endif
+#include <limits.h>
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxc/amxc_variant.h>
@@ -427,7 +432,7 @@ extern "C" {
 #define LSBLK_PART_LABEL     "lsblk -nb /dev/%s -o LABEL"
 #define LSBLK_DEV_LABEL      "lsblk -nb %s -o %s"
 #define LSBLK_DEV_FIELD      "lsblk -nb /dev/%s -o %s"
-#define DEFUALT_DEV_NAME     "DISK"
+#define DEFAULT_DEV_NAME     "DISK"
 #define CHECK_DISK_BIN_NAME  "checkdisk"
 #define FSCK_HFSPLUS         "fsck.hfsplus"
 #define FSCK_HFSPLUS_OPT     "-fy"
@@ -447,6 +452,9 @@ extern "C" {
 #define NTFS_3G_PARTTYPE      "ntfs3"
 #define STORAGEVOLUME_DEFAULT "DEFAULT_VOLUME"
 #define XSTR_ENCODING_UTF8    "UTF-8"
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 /*********************************************************************************
 * LogicalVolume functions
@@ -490,6 +498,24 @@ void update_folders(amxd_object_t* logicalVolume);
  * @param fields An array containing the logical volume parameters.
  */
 void update_logicalvolume(amxd_object_t* phyMedium, amxd_object_t* logicalVolume, char** fields);
+
+/**
+ * @brief Mount a logical volume in StorageService.*.LogicalVolume.
+ *
+ * @param phyMedium The physical medium to be referenced by this logical volume.
+ * @param logicalVolume The object pointer to mount.
+ * @param name The directory name used to mount the logical volume.
+ * @return 0 on success, non-zero on failure.
+ */
+int mount_volume(amxd_object_t* phyMedium, amxd_object_t* logicalVolume, const char* name);
+
+/**
+ * @brief Umount a logical volume in StorageService.*.LogicalVolume.
+ *
+ * @param logicalVolume The object pointer to umount.
+ * @return 0 on success, non-zero on failure.
+ */
+int umount_volume(amxd_object_t* logicalVolume);
 
 /**
  * @brief Get a unique name for the logical volume.
@@ -574,6 +600,16 @@ uint32_t get_port(amxd_object_t* phyMedium);
  * @return The USB host name.
  */
 const char* get_usb_hostname(amxd_object_t* phyMedium);
+
+/**
+ * Get the device's name fomr the system path (e,g. /dev/sda1 will return sda1).
+ *
+ * @param device The device path.
+ * @param fielddIndex The device field index.
+ * @param fields The device name to return.
+ * @return 0 on success, 1 on failure.
+ */
+void get_device_name(const char* device, char* device_name);
 
 /**
  * @brief Perform lsblk command result analysis. This function will extract device and its volumes' information.
