@@ -28,13 +28,20 @@ typedef struct share_info_s {
     amxc_llist_it_t it;
 } share_info_t;
 
+enum {
+    KSMBD_STOPPED,
+    KSMBD_STOPPING,
+    KSMBD_STARTING,
+    KSMBD_STARTED
+};
+
 static amxm_module_t* mod = NULL;
 static amxp_subproc_t* ksmbd_proc = NULL;
 static amxp_timer_t* daemon_timer = NULL;
 static netmodel_query_t* lan_query = NULL;
 static char* lan_ifname = NULL;
 static char* workgroup = NULL;
-static bool ksmbd_proc_running = false;
+static uint8_t ksmbd_proc_status = KSMBD_STOPPED;
 static int user_configured = false;
 static bool smb_enabled = false;
 static bool auth_global_policy = false;
@@ -352,15 +359,20 @@ static void ksmbd_stopped(UNUSED const char* const event_name,
                           UNUSED void* const priv) {
     uint32_t exit_code = GET_UINT32(event_data, "ExitCode");
 
-    SAH_TRACEZ_NOTICE(ME, "ksmbd stopped");
+    SAH_TRACEZ_NOTICE(ME, "ksmbd stopped (code=%d)", exit_code);
     if(exit_code != 0) {
-        SAH_TRACEZ_ERROR(ME, "Unexpected stop state");
+        SAH_TRACEZ_ERROR(ME, "Unexpected stop state (%d)", exit_code);
     }
+    remove(SMB_LOCK_FILE_PATH);
+    ksmbd_proc_status = KSMBD_STOPPED;
+
     // restart ksmbd if start is needed
-    if(smb_enabled && ksmbd_proc_running) {
+    if(smb_enabled) {
+        ksmbd_proc_status = KSMBD_STARTING;
         amxp_timer_start(daemon_timer, KSMBD_START_INTERVAL * 1000);
+    } else {
+        unload_ksmbd_mod();
     }
-    ksmbd_proc_running = false;
 }
 
 /**
@@ -388,9 +400,11 @@ static void daemon_timer_cb(UNUSED amxp_timer_t* timer, UNUSED void* priv) {
         retval = amxp_slot_connect(ksmbd_proc->sigmngr, "stop", NULL, ksmbd_stopped, NULL);
         if(retval != 0) {
             SAH_TRACEZ_ERROR(ME, "cannot connect slot to ksmbd %d", retval);
+            ksmbd_proc_status = KSMBD_STOPPED;
+        } else {
+            SAH_TRACEZ_NOTICE(ME, "Started ksmbd with pid %d", amxp_subproc_get_pid(ksmbd_proc));
+            ksmbd_proc_status = KSMBD_STARTED;
         }
-        SAH_TRACEZ_NOTICE(ME, "Started ksmbd with pid %d", amxp_subproc_get_pid(ksmbd_proc));
-        ksmbd_proc_running = true;
     }
 }
 
@@ -398,10 +412,11 @@ static void daemon_timer_cb(UNUSED amxp_timer_t* timer, UNUSED void* priv) {
  * @brief Starts the ksmbd process.
  */
 static void start_ksmbd(void) {
-    if((ksmbd_proc_running == false) && (amxp_timer_get_state(daemon_timer) != amxp_timer_running)) {
-        SAH_TRACEZ_NOTICE(ME, "Starting ksmbd ...");
+    SAH_TRACEZ_NOTICE(ME, "Starting ksmbd ... status(%d)", ksmbd_proc_status);
+    if((ksmbd_proc_status == KSMBD_STOPPED)) {
         load_ksmbd_mod();
         // Wait a while to the kernel module to be ready
+        ksmbd_proc_status = KSMBD_STARTING;
         amxp_timer_start(daemon_timer, KSMBD_START_INTERVAL * 1000);
     }
 }
@@ -410,16 +425,21 @@ static void start_ksmbd(void) {
  * @brief Stops the ksmbd process.
  */
 static void stop_ksmbd(void) {
-    SAH_TRACEZ_NOTICE(ME, "Stopping ksmbd ...");
-    if(amxp_timer_get_state(daemon_timer) == amxp_timer_running) {
+    int rv = -1;
+    SAH_TRACEZ_NOTICE(ME, "Stopping ksmbd ... status(%d)", ksmbd_proc_status);
+    if(ksmbd_proc_status == KSMBD_STARTING) {
         amxp_timer_stop(daemon_timer);
     }
-    if(ksmbd_proc_running) {
-        ksmbd_proc_running = false;
+    if((ksmbd_proc_status == KSMBD_STARTED) || (ksmbd_proc_status == KSMBD_STARTING)) {
         amxp_subproc_kill(ksmbd_proc, SIGTERM);
-        amxp_subproc_wait(ksmbd_proc, 2);
-        remove(SMB_LOCK_FILE_PATH);
-        unload_ksmbd_mod();
+        ksmbd_proc_status = KSMBD_STOPPING;
+        rv = amxp_subproc_wait(ksmbd_proc, 3);
+        SAH_TRACEZ_NOTICE(ME, "ksmbd amxp_subproc_wait (rv: %d)", rv);
+        if(rv == 0) {
+            ksmbd_proc_status = KSMBD_STOPPED;
+            remove(SMB_LOCK_FILE_PATH);
+            unload_ksmbd_mod();
+        }
     }
 }
 
@@ -555,6 +575,7 @@ static int add_user(UNUSED const char* function_name,
     password = GET_CHAR(args, "password");
     SAH_TRACEZ_NOTICE(ME, "Add user info [%s,****] to smbpwd.db", username);
     add_user_to_db(username, password);
+    reload_conf();
 
     rv = 0;
 exit:
@@ -583,6 +604,7 @@ static int update_user(UNUSED const char* function_name,
     password = GET_CHAR(args, "password");
     SAH_TRACEZ_NOTICE(ME, "Update user info [%s,%s,****] in smbpwd.db", old_username, new_username);
     update_user_in_db(old_username, new_username, password);
+    reload_conf();
 
     rv = 0;
 exit:
@@ -607,6 +629,7 @@ static int delete_user(UNUSED const char* function_name,
     username = GET_CHAR(args, "Username");
     SAH_TRACEZ_NOTICE(ME, "Delete user info [%s] from smbpwd.db", username);
     del_user_from_db(username);
+    reload_conf();
 
     rv = 0;
 exit:
