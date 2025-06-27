@@ -100,7 +100,15 @@ exit:
  * @return The physical medium object, or NULL if not found.
  */
 amxd_object_t* find_physicalmedium(amxc_string_t* id) {
-    return amxd_dm_findf(get_dm(), "%s.PhysicalMedium.[InternalID==\'%s\']", GET_CHAR(get_config(), "active_storage"), amxc_string_get(id, 0));
+    amxc_string_t search;
+    amxd_object_t* obj = NULL;
+    when_null_trace(id, exit, ERROR, "Failed: id is NULL");
+    amxc_string_init(&search, 0);
+    amxc_string_setf(&search, "%s.PhysicalMedium.[InternalID==\'%s\'].", GET_CHAR(get_config(), "active_storage"), amxc_string_get(id, 0));
+    obj = amxd_dm_findf(get_dm(), "%s", amxc_string_get(&search, 0));
+    when_null_trace(obj, exit, ERROR, "Failed to find %s", amxc_string_get(&search, 0));
+exit:
+    return obj;
 }
 
 /**
@@ -131,7 +139,7 @@ int physicalmedium_delete_object(amxd_object_t* physicalmedium) {
         amxd_object_t* logicalvolume = amxc_llist_it_get_data(it, amxd_object_t, it);
 
         char* phy_ref = amxd_object_get_value(cstring_t, logicalvolume, "PhysicalReference", NULL);
-        if((phy_ref != NULL) && (strncmp(phy_ref, amxc_string_get(&search, 0), strlen(amxc_string_get(&search, 0)) + 1) == 0)) {
+        if((phy_ref != NULL) && (strstr(phy_ref, amxc_string_get(&search, 0)) != NULL)) {
             SAH_TRACEZ_NOTICE(ME, "Found linked %s.LogicalVolume.%d. --> umount it", GET_CHAR(get_config(), "active_storage"), amxd_object_get_index(logicalvolume));
             umount_volume(logicalvolume);
             // reload smb config
@@ -183,7 +191,7 @@ amxd_object_t* physicalmedium_create_object(amxc_string_t* id) {
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);
 
-    amxc_string_setf(&search, "%s.PhysicalMedium.[InternalID=='%s']", active_storage, amxc_string_get(id, 0));
+    amxc_string_setf(&search, "%s.PhysicalMedium.[InternalID=='%s'].", active_storage, amxc_string_get(id, 0));
     obj = amxd_dm_findf(get_dm(), "%s", amxc_string_get(&search, 0));
     when_null_trace(obj, exit, ERROR, "Problem amxd_dm_findf ");
 

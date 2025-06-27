@@ -185,7 +185,7 @@ exit:
  */
 void clean_ghost_logicalvolume(void) {
     amxd_object_t* logicalvolume = NULL;
-    while((logicalvolume = amxd_dm_findf(get_dm(), "%s.LogicalVolume.[PhysicalReference==\'\']", GET_CHAR(get_config(), "active_storage"))) != NULL) {
+    while((logicalvolume = amxd_dm_findf(get_dm(), "%s.LogicalVolume.[PhysicalReference==\'\'].", GET_CHAR(get_config(), "active_storage"))) != NULL) {
         logicalvolume_delete_object(logicalvolume);
     }
 }
@@ -252,7 +252,7 @@ amxd_object_t* folder_create_object(amxd_object_t* logicalvolume, const char* na
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);
 
-    amxc_string_setf(&search, "%s.LogicalVolume.%d.Folder.[Name=='%s']", active_storage, index, name);
+    amxc_string_setf(&search, "%s.LogicalVolume.%d.Folder.[Name=='%s'].", active_storage, index, name);
     obj = amxd_dm_findf(get_dm(), "%s", amxc_string_get(&search, 0));
     when_null_trace(obj, exit, ERROR, "Problem amxd_dm_findf ");
 
@@ -473,6 +473,10 @@ int mount_volume(UNUSED amxd_object_t* phyMedium, amxd_object_t* logicalVolume, 
         ret = mount(device,
                     amxc_string_get(&mountPoint, 0),
                     get_part_type(fileSystem), MS_MGC_VAL | MS_NOSUID | MS_NOEXEC | MS_NODEV, options);
+        if(ret == 0) {
+            ret |= chown(amxc_string_get(&mountPoint, 0), uid, gid);
+            ret |= chmod(amxc_string_get(&mountPoint, 0), S_IRWXU | S_IRWXG | S_IRWXO);
+        }
     }
     when_false(ret == 0, error);
 
@@ -491,6 +495,8 @@ mounted:
     goto exit;
 error:
     SAH_TRACEZ_ERROR(ME, "Failed mounting %s", device);
+    // Remove mount point directory
+    ret |= rmdir(amxc_string_get(&mountPoint, 0));
 exit:
     free(fileSystem);
     free(device);
@@ -621,7 +627,7 @@ amxd_object_t* logicalvolume_create_object(const char* uuid) {
     rv = amxd_trans_apply(&trans, get_dm());
     when_failed_trace(rv, exit, ERROR, "Problem applying data model transaction - %i", rv);
 
-    amxc_string_setf(&search, "%s.LogicalVolume.[UUID=='%s']", active_storage, uuid);
+    amxc_string_setf(&search, "%s.LogicalVolume.[UUID=='%s'].", active_storage, uuid);
     obj = amxd_dm_findf(get_dm(), "%s", amxc_string_get(&search, 0));
     when_null_trace(obj, exit, ERROR, "Problem amxd_dm_findf ");
 
@@ -639,7 +645,7 @@ exit:
  */
 amxd_object_t* find_logicalvolume(const char* uuid) {
     SAH_TRACEZ_INFO(ME, "Search logicalVolume uuid: %s in Data Model", uuid);
-    return amxd_dm_findf(get_dm(), "%s.LogicalVolume.[UUID==\'%s\']", GET_CHAR(get_config(), "active_storage"), uuid);
+    return amxd_dm_findf(get_dm(), "%s.LogicalVolume.[UUID==\'%s\'].", GET_CHAR(get_config(), "active_storage"), uuid);
 }
 
 /**
@@ -758,7 +764,6 @@ void update_logicalvolume(amxd_object_t* phyMedium, amxd_object_t* logicalVolume
     }
     tmpLabel = label;
     strlcpy(label, trim_str(tmpLabel), sizeof(label));
-    get_uniq_name(label, fields[LSBLK_UUID_FIELD]);
 
     if(strncmp(fsType, "unknown", strlen("unknown") + 1) == 0) {
         SAH_TRACEZ_ERROR(ME, "BLKID error : partition type not found");
@@ -786,6 +791,11 @@ void update_logicalvolume(amxd_object_t* phyMedium, amxd_object_t* logicalVolume
     } else {
         SAH_TRACEZ_ERROR(ME, "Filesystem not supported : %s", fsType);
     }
+
+    if(strncmp(label, "unknown", strlen("unknown") + 1) == 0) {
+        strlcpy(label, fileSystem, sizeof(label));
+    }
+    get_uniq_name(label, fields[LSBLK_UUID_FIELD]);
 
     amxd_trans_select_pathf(&trans, "%s.", logicalVolume_path);
     amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
