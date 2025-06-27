@@ -249,10 +249,7 @@ unsigned int update_user_in_db(const char* old_username, const char* new_usernam
 
     // Case the old username is the new username : this the case of password update
     if(strcmp(old_username, new_username) == 0) {
-        rv = del_user_from_db(old_username);
-        when_false(rv == 0, exit);
-
-        amxc_string_setf(&cmd, "%s -a %s -p \"%s\"", SMBADMIN_BINARY, new_username, password);
+        amxc_string_setf(&cmd, "%s -u %s -p \"%s\"", SMBADMIN_BINARY, new_username, password);
         fp = popen(amxc_string_get(&cmd, 0), "r");
         when_null_trace(fp, exit, ERROR, "Failed to run %s", SMBADMIN_BINARY);
         pclose(fp);
@@ -430,7 +427,7 @@ static void stop_ksmbd(void) {
     if(ksmbd_proc_status == KSMBD_STARTING) {
         amxp_timer_stop(daemon_timer);
     }
-    if((ksmbd_proc_status == KSMBD_STARTED) || (ksmbd_proc_status == KSMBD_STARTING)) {
+    if(ksmbd_proc_status == KSMBD_STARTED || ksmbd_proc_status == KSMBD_STARTING) {
         amxp_subproc_kill(ksmbd_proc, SIGTERM);
         ksmbd_proc_status = KSMBD_STOPPING;
         rv = amxp_subproc_wait(ksmbd_proc, 3);
