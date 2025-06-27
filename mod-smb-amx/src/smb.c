@@ -427,7 +427,7 @@ static void stop_ksmbd(void) {
     if(ksmbd_proc_status == KSMBD_STARTING) {
         amxp_timer_stop(daemon_timer);
     }
-    if((ksmbd_proc_status == KSMBD_STARTED) || (ksmbd_proc_status == KSMBD_STARTING)) {
+    if(ksmbd_proc_status == KSMBD_STARTED || ksmbd_proc_status == KSMBD_STARTING) {
         amxp_subproc_kill(ksmbd_proc, SIGTERM);
         ksmbd_proc_status = KSMBD_STOPPING;
         rv = amxp_subproc_wait(ksmbd_proc, 3);
