@@ -429,7 +429,6 @@ extern "C" {
 
 
 #define LSBLK_CMD            "lsblk -nrb %s --output NAME"
-#define LSBLK_PART_LABEL     "lsblk -nb /dev/%s -o LABEL"
 #define LSBLK_DEV_LABEL      "lsblk -nb %s -o %s"
 #define LSBLK_DEV_FIELD      "lsblk -nb /dev/%s -o %s"
 #define DEFAULT_DEV_NAME     "DISK"
@@ -450,7 +449,7 @@ extern "C" {
 #define LSBLK_NB_FIELD        8
 #define EXFAT_PARTTYPE        "exfat"
 #define NTFS_3G_PARTTYPE      "ntfs3"
-#define STORAGEVOLUME_DEFAULT "DEFAULT_VOLUME"
+#define STORAGEVOLUME_DEFAULT "VOLUME"
 #define XSTR_ENCODING_UTF8    "UTF-8"
 #ifndef PATH_MAX
 #define PATH_MAX 4096
