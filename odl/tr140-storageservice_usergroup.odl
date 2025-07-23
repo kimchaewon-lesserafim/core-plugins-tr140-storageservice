@@ -1,0 +1,42 @@
+%define {
+    select StorageService {
+        /**
+         * This object provides information about each user group configured on this device,
+         * which allows the grouping of user accounts for easier maintenance of permissions.
+         * @version 1.0
+         */
+        %persistent object UserGroup[] {
+            counted with UserGroupNumberOfEntries;
+
+            /**
+             * A non-volatile handle used to reference this instance. 
+             * Alias provides a mechanism for an ACS to label this instance for future reference.
+             *
+             * @version 1.0
+             */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            /**
+             * Enables or disables this group.
+             *
+             * @version 1.0
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+
+            /**
+             * The unique name of the group.
+             *
+             * @version 1.0
+             */
+            %persistent string GroupName {
+                on action validate call check_maximum_length 64;
+                userflags %usersetting;
+           }
+        }
+    }
+}

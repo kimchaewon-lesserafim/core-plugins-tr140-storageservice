@@ -1,0 +1,397 @@
+%define {
+    select StorageService {
+        /**
+         * This object contains parameters relating to the logical volume characteristics.
+         *
+         * @version 1.0
+         */
+        %persistent object LogicalVolume[] {
+            counted with LogicalVolumeNumberOfEntries;
+
+            /**
+             * A non-volatile handle used to reference this instance. 
+             * Alias provides a mechanism for an ACS to label this instance for future reference.
+             *
+             * @version 1.0
+             */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            /**
+             * The name of the partition for this logical volume.
+             * This parameter acts as the unique identifier for the instance.
+             *
+             * @version 1.0
+             */
+            %persistent string Name {
+                    userflags %upc;
+            }
+
+            /**
+             * SMB share name for this logical volume. 
+             *
+             * @version 1.0
+             */
+            %protected %persistent string SambaShareName {
+                    userflags %usersetting;
+            }
+
+            /**
+             * The name of the disk partition in /dev (/dev/sd[a-z][1-9]+). 
+             *
+             * @version 1.0
+             */
+            %protected %persistent string Device {
+                    userflags %upc;
+            }
+
+            /**
+             * The UUID of the partition for this logical volume.
+             * This parameter acts as the unique identifier of the logical volume (forge by linux). 
+             *
+             * @version 1.0
+             */
+            %protected %persistent string UUID {
+                    userflags %upc;
+            }
+
+            /**
+             * The name of the partition mount point used to mount partition. 
+             *
+             * @version 1.0
+             */
+            %protected %persistent string MountPoint {
+                    userflags %upc;
+            }
+            
+            /**
+             * The current status of this Logical Volume. Enumeration of:
+             * Online
+             * Offline
+             * Error
+             *
+             * @version 1.0
+             */
+            %read-only string Status = "Offline" {
+                on action validate call check_enum ["Online", "Offline", "Error"];
+            }
+
+            /**
+             * Enables or disables this object instance.
+             * @version 1.0
+             */
+            %persistent bool Enable {
+                default true;
+                userflags %usersetting;
+            }
+
+            /**
+             * Represents the physical medium or RAID where this object resides. 
+             *
+             * @version 1.0
+             */
+            %persistent string PhysicalReference {
+                    userflags %upc;
+            }
+
+            /**
+             * The type of connection to this storage device. Enumeration of:
+             * FAT16
+             * FAT32
+             * NTFS
+             * HFS
+             * HFSPLUS
+             * HSFJ
+             * EXT2
+             * EXT3
+             * EXT4
+             * XFS
+             * REISER
+             * EXFAT
+             *
+             * @version 1.0
+             */
+            %read-only string FileSystem = "FAT16" {
+                on action validate call check_enum ["FAT16", "FAT32", "NTFS", "HFS", "HFSPLUS", "HSFJ", "EXT2", "EXT3", "EXT4", "XFS", "REISER", "EXFAT"];
+            }
+
+            /**
+             * The Capacity of the Logical Volume in MB.
+             * @version 1.0
+             */
+            %persistent uint32 Capacity {
+                    userflags %upc;
+            }
+
+            /**
+             * The Amount of Used Space on the Logical Volume in MB.
+             * @version 1.0
+             */
+            %read-only %persistent uint32 UsedSpace {
+                    userflags %upc;
+            }
+
+            /**
+             * This value is specified in MB and controls when ThresholdReached will have its value altered.  
+             * Setting the value of this parameter to 0 will disable the Thresholding mechanism.
+             * @version 1.0
+             */
+            %persistent uint32 ThresholdLimit {
+                    userflags %upc;
+            }
+
+            /**
+             * When ThresholdLimit > 0 and UsedSpace + ThresholdLimit >= Capacity this will be true, else false.
+             * @version 1.0
+             */
+            %read-only %persistent bool ThresholdReached {
+                    default false;
+                    userflags %upc;
+            }
+
+            /**
+             * Is the Volume Encrypted?  The type of encryption will be handled by the device internally and is not a matter for remote management.
+             * @version 1.0
+             */
+            %read-only %persistent bool Encrypted {
+                    default false;
+                    userflags %upc;
+            }
+
+            /**
+             * Enables or disables this smb service object instance.
+             * @version 1.0
+             */
+            %protected %persistent bool EnableSMB {
+                default true;
+                userflags %usersetting;
+            }
+
+            /**
+             * This object provides information about each top-level folder configured on this logical volume.  
+             * Each top-level folder allows the configuration of quotas and access permissions.
+             */
+            %persistent object Folder[] {
+                counted with FolderNumberOfEntries;
+
+                /**
+                 * Enables or disables this folder for sharing.
+                 * @version 1.0
+                 */
+                %persistent bool Enable {
+                    default false;
+                    userflags %usersetting;
+                }
+
+                /**
+                 * The alias of the folder.
+                 * This parameter acts as the unique identifier for the instance.
+                 *
+                 * @version 1.0
+                 */
+                %unique %key string Alias;
+
+                /**
+                 * The name of the folder.
+                 *
+                 * @version 1.0
+                 */
+                %persistent string Name {
+                    on action validate call matches_regexp "^$|/mnt/(([^.\%\$]|([^.\%\$]).[^.\\\%\$])+)$";
+                    userflags %usersetting;
+                }
+
+                /**
+                 * SMB share name for this folder. 
+                 *
+                 * @version 1.0
+                 */
+                %protected %persistent string FolderShareName {
+                    userflags %usersetting;
+                }
+
+                /**
+                 * What are the User authentication requirements of this folder?  The following bitmap is used.
+                 * 11 = Authenticated Access required for Network protocols (NFS/AFP/SMB) and for non Network protocols (FTP/SFTP/HTTP/HTTPS)
+                 * 10 = Authenticated Access required for Network protocols (NFS/AFP/SMB)
+                 * 01 = Authenticated Access Required for non Network protocols (FTP/SFTP/HTTP/HTTPS)
+                 * 00 = No Authentication required.
+                 * @version 1.0
+                 */
+                %persistent uint8 UserAccountAccess = 2 {
+                    on action validate call check_range [0,3];
+                    userflags %usersetting;
+                }
+
+                /**
+                 * Enable or disable smb on this folder.
+                 * @version 1.0
+                 */
+                %protected %persistent bool SMBAccess {
+                    default true;
+                    userflags %usersetting;
+                }
+
+                /**
+                 * Make this shared folder read-only
+                 * @version 1.0
+                 */
+                %protected %persistent bool ReadOnly {
+                    default false;
+                    userflags %usersetting;
+                }
+
+                /**
+                 * This object provides information about each user account configured for access permissions on this folder.
+                 * @version 1.0
+                 */
+                %persistent object UserAccess[] {
+                    counted with UserAccessNumberOfEntries;
+
+                    /**
+                     * Enables or disables this UserAccess.
+                     * @version 1.0
+                     */
+                    %persistent bool Enable {
+                        default false;
+                        userflags %usersetting;
+                    }
+
+                    /**
+                     * The alias of the user access.
+                     * This parameter acts as the unique identifier for the instance.
+                     *
+                     * @version 1.0
+                     */
+                    %unique %key string Alias;
+
+                    /**
+                     * Represents a user that has access to this folder. The instance of UserAccount. 
+                     * referenced by this parameter MUST exist within the same Storage Service.
+                     *
+                     * @version 1.0
+                     */
+                    %persistent string UserReference {
+                        on action validate call check_maximum_length 256;
+                        userflags %usersetting;
+                    }
+
+                    /**
+                     * What permissions the user account has over this LogicalVolume.Folder.. 
+                     * This is an integer value like the xNIX systems use for access permissions, meaning that it is a 3-bit field with the following structure.
+                     * 100 = read field
+                     * 010 = write field
+                     * 001 = execute field
+                     * @version 1.0
+                     */
+                    %persistent uint8 Permissions = 7 {
+                        on action validate call check_range [0,7];
+                        userflags %usersetting;
+                    }
+                }
+
+                /**
+                 * This object provides information about each user group configured for access permissions on this folder.
+                 * @version 1.0
+                 */
+                %persistent object GroupAccess[] {
+                    counted with GroupAccessNumberOfEntries;
+
+                    /**
+                     * Enables or disables this group access.
+                     * @version 1.0
+                     */
+                    %persistent bool Enable {
+                        default false;
+                        userflags %usersetting;
+                    }
+
+                    /**
+                     * The alias of the group access.
+                     * This parameter acts as the unique identifier for the instance.
+                     *
+                     * @version 1.0
+                     */
+                    %unique %key string Alias;
+
+                    /**
+                     * The value MUST be the Path Name of a row in the UserGroup. table.
+                     * Represents a user group that is a collection of User Accounts that have access to this folder.
+                     *
+                     * @version 1.0
+                     */
+                    %persistent string GroupReference {
+                        on action validate call check_maximum_length 256;
+                        userflags %usersetting;
+                    }
+
+                    /**
+                     * What permissions the user account has over this LogicalVolume.Folder.. 
+                     * This is an integer value like the xNIX systems use for access permissions, meaning that it is a 3-bit field with the following structure.
+                     * 100 = read field
+                     * 010 = write field
+                     * 001 = execute field
+                     * @version 1.0
+                     */
+                    %persistent uint8 Permissions = 7 {
+                        on action validate call check_range [0,7];
+                        userflags %usersetting;
+                    }
+                }
+
+                /**
+                 * This object allows the configuration of per-folder storage quota management.
+                 * @version 1.0
+                 */
+                %persistent %read-only object Quota {
+
+                    /**
+                     * Enables or disables quota management for this folder.
+                     * @version 1.0
+                     */
+                    %persistent bool Enable {
+                        default false;
+                        userflags %usersetting;
+                    }
+
+                    /**
+                     * Maximum size in MB of the quota for this folder.
+                     */
+                    %persistent uint32 Capacity {
+                        userflags %upc;
+                    }
+
+                    /**
+                     * Current size in MB of this folder.
+                     */
+                    %read-only uint32 UsedSpace;
+
+                    /**
+                     * This value is specified in MB and controls when ThresholdReached will have its value altered.
+                     * If the value of UsedSpace plus the value of this parameter is greater than or equal to the value of Capacity 
+                     * then the value of ThresholdReached will be true, otherwise it will be false.
+                     */
+                    %persistent uint32 ThresholdLimit {
+                        userflags %upc;
+                    }
+
+                    /**
+                     * When ThresholdLimit > 0 and UsedSpace + ThresholdLimit >= Capacity this will be true, else false.
+                     */
+                    %read-only bool ThresholdReached;
+                }
+            }
+        }
+    }
+}
+%populate {
+    on event "dm:object-changed" call logicalvolume_changed
+        filter 'path matches "StorageService\.[0-9]+\.LogicalVolume\.[0-9]+\.$"';
+
+    on event "dm:object-changed" call folder_changed
+        filter 'path matches "StorageService\.[0-9]+\.LogicalVolume\.[0-9]+\.Folder\.[0-9]+\.$"';
+
+    on event "dm:object-changed" call user_access_changed
+        filter 'path matches "StorageService\.[0-9]+\.LogicalVolume\.[0-9]+\.Folder\.[0-9]+\.UserAccess\.[0-9]+\.$"';
+}

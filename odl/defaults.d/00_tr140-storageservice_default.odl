@@ -1,0 +1,28 @@
+%populate {
+    object StorageService {
+       instance add (1) {
+        parameter Enable = true;
+        object Capabilities {
+            parameter SupportedNetworkProtocols = "SMB";
+            parameter SupportedFileSystemTypes = "FAT16,FAT32,NTFS,HFS,HFS+,ext2,ext3,ext4,exFAT";
+        }
+        object NetInfo {
+            parameter HostName = "localhost";
+            parameter DomainName = "localdomain";
+        }
+        object UserAccount {
+               instance add(1, "prpluser") {
+                        parameter Enable = true;
+                        parameter Username = "prpluser";
+                        parameter Password = "prplpassword";
+                        parameter AllowSMBAccess = true;
+               }
+        }
+        object StorageArray {
+               instance add(1) {
+                        parameter Name = "cpe-StorageArray-1";
+               }
+        }
+      }
+    }
+}

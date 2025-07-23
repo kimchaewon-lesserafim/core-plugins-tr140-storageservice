@@ -1,0 +1,113 @@
+%define {
+    select StorageService {
+        /**
+         *  This object provides information about each user configured on this device, which provides a means for controlling access to the device.
+         *
+         * @version 1.0
+         */
+        %persistent object UserAccount[] {
+            counted with UserAccountNumberOfEntries;
+
+            on action destroy call useraccount_removed;
+
+            /**
+             * A non-volatile handle used to reference this instance. 
+             * Alias provides a mechanism for an ACS to label this instance for future reference.
+             *
+             * @version 1.0
+             */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            /**
+             * Enables or disables this user.
+             *
+             * @version 1.0
+             */
+            %persistent bool Enable {
+                default false;
+                userflags %usersetting;
+            }
+
+            /**
+             * The name of the smb user.  Also used for authentication. MUST NOT be an empty string for an enabled entry.
+             *
+             * @version 1.0
+             */
+            %persistent string Username {
+                on action validate call check_maximum_length 64;
+                on action validate call matches_regexp "^[[:alnum:]_.\%\@\-]+$";
+                userflags %usersetting;
+            }
+
+            /**
+             * The user's password. Password used to authenticate the user when connecting to the Storage Service Device share
+             *
+             * When read, this parameter returns an empty string, regardless of
+             * the actual value.
+             *
+             * @version 1.0
+             */
+            %persistent string Password = "" {
+                on action validate call check_maximum_length 64;
+                on action validate call matches_regexp "^[[:alnum:]_.\%\@\~\*\=\+\}\{\?\/\:\-]+$";
+                on action read call hide_value;
+                userflags %usersetting;
+            }
+
+            /**
+             * Comma-separated list (maximum number of characters 1024) of strings. Each list item MUST be the Path Name of a row in the UserGroup. table. 
+             * If the referenced object is deleted, the corresponding item MUST be removed from the list. 
+             *
+             * @version 1.0
+             */
+            %persistent string UserGroupParticipation = "" {
+                on action validate call check_maximum_length 64;
+                userflags %usersetting;
+            }
+
+            /**
+             * Enables or disables access via FTP (including SSH FTP access) for this user.
+             *
+             * @version 1.0
+             */
+            %persistent bool AllowFTPAccess {
+                default false;
+                userflags %usersetting;
+            }
+
+            /**
+             * Enables or disables access via HTTP (including HTTPS access) for this user.
+             *
+             * @version 1.0
+             */
+            %persistent bool AllowHTTPAccess {
+                default false;
+                userflags %usersetting;
+            }
+
+            /**
+             * Enables or disables access via SMB for this user.
+             *
+             * @version 1.0
+             */
+            %persistent %protected bool AllowSMBAccess {
+                default false;
+                userflags %usersetting;
+            }
+        }
+    }
+}
+%populate {
+    on event "dm:instance-added" call useraccount_added
+        filter 'path matches "StorageService\.[0-9]+\.UserAccount\.$"';
+   
+    on event "dm:object-changed" call user_info_changed
+        filter 'path matches "StorageService\.[0-9]+\.UserAccount\.[0-9]+\.$"
+            and (contains("parameters.Username")
+                 or contains("parameters.Password"))';
+
+    on event "dm:object-changed" call useraccount_changed
+        filter 'path matches "StorageService\.[0-9]+\.UserAccount\.[0-9]+\.$"';
+}
