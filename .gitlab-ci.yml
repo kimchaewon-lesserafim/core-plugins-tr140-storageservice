@@ -2,5 +2,15 @@ variables:
   PC_SKIP_CHECK_LICENSES: "on"
   PC_ANALYSIS_TREE: "off"
 
+integrate-prplos-4.0:
+    needs:
+    - job: baf-generation
+      optional: true
+
+integrate-prplos-4.1:
+    needs:
+    - job: baf-generation
+      optional: true
+
 include:
   - remote: 'https://gitlab.com/prpl-foundation/tooling/yml-templates/raw/main/.component-pipeline.yml'
