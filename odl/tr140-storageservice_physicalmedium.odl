@@ -1,0 +1,281 @@
+%define {
+    select StorageService {
+        /**
+         * This object contains parameters relating to the storage physical medium characteristics.
+         *
+         * @version 1.0
+         */
+        %persistent object PhysicalMedium[] {
+            counted with PhysicalMediumNumberOfEntries;
+
+            /**
+             * A non-volatile handle used to reference this instance. 
+             * Alias provides a mechanism for an ACS to label this instance for future reference.
+             *
+             * @version 1.0
+             */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            /**
+             * Internal uniq ID (vendorID:productID:serialNumber) for this physical storage medium.
+             *
+             * @version 1.0
+             */
+            %protected %persistent string InternalID {
+                    userflags %upc;
+            }
+
+            /**
+             * A user-friendly name for this physical storage medium.
+             *
+             * @version 1.0
+             */
+            %persistent string Name {
+                    userflags %upc;
+            }
+
+            /**
+             * XPATH to the device (USB, ESata...). 
+             *
+             * @version 1.0
+             */
+            %persistent %protected string DeviceReference {
+                    userflags %upc;
+            }
+
+            /**
+             * The name of the disk in /dev (/dev/sd[a-z]). 
+             *
+             * @version 1.0
+             */
+            %persistent %protected string Device {
+                    userflags %upc;
+            }
+
+            /**
+             * The vendor of this physical storage medium. 
+             *
+             * @version 1.0
+             */
+            %read-only %persistent string Vendor {
+                    userflags %upc;
+            }
+
+            /**
+             * The model name/number of this physical storage medium. 
+             *
+             * @version 1.0
+             */
+            %read-only %persistent string Model {
+                    userflags %upc;
+            }
+
+            /**
+             * The serial number of this physical storage medium. 
+             *
+             * @version 1.0
+             */
+            %read-only %persistent string SerialNumber {
+                    userflags %upc;
+            }
+
+            /**
+             * The firmware version for firmware contained within the physical medium's controller. 
+             *
+             * @version 1.0
+             */
+            %read-only %persistent string FirmwareVersion {
+                    userflags %upc;
+            }
+
+            /**
+             * The type of connection to this storage device. Enumeration of:
+             * HDD
+             * SSD
+             * SSHD (Hybrid Drive)
+             * Other
+             *
+             * @version 1.0
+             */
+            %read-only string Type = "HDD" {
+                on action validate call check_enum ["HDD", "SSD", "SSHD"];
+            }
+
+            /**
+             * The type of connection to this storage device. Enumeration of:
+             * USB 1.1, USB 2.0, USB 3.0, USB 3.1, IEEE1394, IEEE1394b, IDE, EIDE, ATA/33, ATA/66, ATA/100, ATA/133, SATA/150, SATA/300 (SATA 3.0 Gbit/s), 
+             * SATA/600 (SATA 6.0 Gbit/s), SATA/1969 (SATA 16.0 Gbit/s), SCSI-1, Fast SCSI, Fast-Wide SCSI, Ultra SCSI, Ultra Wide SCSI
+             * Ultra2 SCSI, Ultra2 Wide SCSI, Ultra3 SCSI, Ultra-320 SCSI, Ultra-640 SCSI, SAS-1 (serial attached SCSI 3.0 Gbit/s), 
+             * SAS-2 (serial attached SCSI 6.0 Gbit/s), SAS-3 (serial attached SCSI 12.0 Gbit/s), SAS-4 (serial attached SCSI 22.5 Gbit/s), SSA, SSA-40
+             *
+             * @version 1.0
+             */
+            %read-only string ConnectionType = "USB 1.1" {
+                on action validate call check_enum ["USB 1.1", "USB 2.0", "USB 3.0", "USB 3.1", "IEEE1394", "IEEE1394b", "IDE", "EIDE", "ATA/33", "ATA/66", "ATA/100", "ATA/133", "SATA/150", "SATA/300", "SATA/600", "SATA/1969", "SCSI-1", "Fast SCSI", "Fast-Wide SCSI", "Ultra SCSI", "Ultra Wide SCSI", "Ultra2 SCSI", "Ultra2 Wide SCSI", "Ultra3 SCSI", "Ultra-320 SCSI", "Ultra-640 SCSI", "SAS-1", "SSA", "SSA-40", "SAS-2", "SAS-3", "SAS-4", "SSA", "SSA-40"];
+            }
+
+            /**
+             * Is this physical storage medium removable?  Removable storage 
+             * implies that the removal action is part of normal operations and is expected to leave the data on the removable storage intact.
+             * @version 1.0
+             */
+            %read-only %persistent bool Removable {
+                    default true;
+                    userflags %upc;
+            }
+
+            /**
+             * The formatted capacity of the physical storage medium in MB.
+             * @version 1.0
+             */
+            %persistent uint32 Capacity {
+                    userflags %upc;
+            }
+
+            /**
+             * The general activity status of this physical storage medium. Enumeration of:
+             * Online
+             * Standby
+             * Offline
+             *
+             * @version 1.0
+             */
+            %read-only string Status = "Offline" {
+                on action validate call check_enum ["Online", "Standby", "Offline"];
+            }
+
+            /**
+             * Time since boot in hours. This MAY reflect S.M.A.R.T. PowerOnHours.
+             * @version 1.0
+             */
+            %read-only %persistent uint32 Uptime {
+                    userflags %upc;
+            }
+
+            /**
+             * Is this physical medium capable of reporting S.M.A.R.T. statistics.
+             * @version 1.0
+             */
+            %read-only %persistent bool SMARTCapable {
+                    default false;
+                    userflags %upc;
+            }
+
+            /**
+             * The general health of this physical storage medium. Health MAY be obtained from S.M.A.R.T. data where available. Enumeration of:
+             * OK
+             * Failing
+             * Error
+             *
+             * @version 1.0
+             */
+            %read-only string Health = "OK" {
+                on action validate call check_enum ["OK", "Failing", "Error"];
+            }
+
+            /**
+             * Is this physical medium capable of being removed while the device is powered up?  
+             * Hot-Swappable storage does not imply Removable storage; hot-swappable is an operation taken only when 
+             * the disk has failed and needs to be replaced.  The data on the hot-swapped storage will not remain intact.
+             * @version 1.0
+             */
+            %read-only %persistent bool HotSwappable {
+                    default false;
+                    userflags %upc;
+            }
+
+            /**
+             * The Manufacturer of this physical storage medium. 
+             *
+             * @version 1.0
+             */
+            %persistent %protected string Manufacturer {
+                    userflags %upc;
+            }
+
+            /**
+             * The Product Class of this physical storage medium. 
+             *
+             * @version 1.0
+             */
+            %persistent %protected string ProductClass {
+                    userflags %upc;
+            }
+
+            /**
+             * This object contains parameters relating to the storage physical medium characteristics.
+             *
+             * @version 1.0
+             */
+            %persistent %read-only object SMART {
+                /**
+                 * Count of reallocated sectors. When the hard drive finds a read/write/verification error, it marks this sector as “reallocated” and transfers
+                 * data to a special reserved area (spare area). This process is also known as remapping, and “reallocated” sectors are called remaps. 
+                 * However, as the number of reallocated sectors increases, the read/write speed tends to decrease. The raw value represents a count of the number
+                 * of bad sectors that have been found and remapped. Thus, the higher the attribute value, the more sectors the drive has had to reallocate.
+                 */
+                %read-only uint32 ReallocatedSectorsCount;
+                /**
+                 * Count of hours in power-on state. It shows total count of hours in power-on state.
+                 */
+                %read-only uint32 PowerOnHours;
+                /**
+                 * Count of retry of spin start attempts. This attribute stores a total count of the spin start attempts to reach the fully operational speed
+                 * (under the condition that the first attempt was unsuccessful). 
+                 * An increase of this attribute value is a sign of problems in the hard disk mechanical subsystem.
+                 */
+                %read-only uint32 SpinRetryCount;
+                /**
+                 * The count of full hard disk power on/off cycles.
+                 */
+                %read-only uint32 PowerCycleCount;
+                /**
+                 * Current internal temperature in degrees C.
+                 */
+                %read-only uint32 Temperature;
+                /**
+                 * Count of remap operations. The raw value of this attribute shows the total count of attempts to transfer data from reallocated sectors 
+                 * to a spare area. Both successful and unsuccessful attempts are counted.
+                 */
+                %read-only uint32 ReallocationEventCount;
+                /**
+                 * Count of “unstable” sectors (waiting to be remapped, because of unrecoverable read errors). If an unstable sector is subsequently
+                 * read successfully, the sector is remapped and this value is decreased.
+                 */
+                %read-only uint32 CurrentPendingSectorCount;
+                /**
+                 * The total number of uncorrectable errors when reading/writing a sector. A rise in the value of this attribute indicates defects 
+                 * of the disk surface and/or problems in the mechanical subsystem.
+                 */
+                %read-only uint32 UncorrectableSectorCount;
+                /**
+                 * Total number of unrecoverable read errors.
+                 */
+                %read-only uint32 ReadErrors;
+                /**
+                 * Total number of off-track errors.
+                 */
+                %read-only uint32 SoftReadErrors;
+                /**
+                 * Total number of errors when writing a sector.
+                 */
+                %read-only uint32 WriteErrors;
+                /**
+                 * Percentage of the spare sectors that can be used for reallocations remaining.
+                 */
+                %read-only uint32 SparesRemaining {
+                    on action validate call check_minimum 0;
+                    on action validate call check_maximum 100;
+                    default 100;
+                }
+                /**
+                 * Estimated number of days until the failure model in the device predicts the drive will fail. 
+                 * -1 means the failure model is unable to make a prediction.
+                 */
+                %read-only int32 PredictedFailure;
+            }
+        }
+    }
+}

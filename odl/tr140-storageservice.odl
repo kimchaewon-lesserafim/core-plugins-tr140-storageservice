@@ -1,0 +1,70 @@
+#include "mod_sahtrace.odl";
+#include "global_amxb_timeouts.odl";
+
+%config {
+    name = "tr140-storageservice";
+    storage-type = "odl";
+    storage-path = "${rw_data_path}/${name}";
+
+    system-signals = [ 17 ]; // enable SIGCHILD
+
+    import-dbg = false;
+    odl = {
+        dm-load = true,
+        dm-save = true,
+        dm-save-on-changed = true,
+        dm-save-delay = 1000,
+        dm-defaults = "defaults.d/",
+        directory = "${storage-path}/odl"
+    };
+
+    // default storage service
+    active_storage = "StorageService.1";
+
+    pcm_svc_config = {
+        "Objects" = "${active_storage}",
+        "BackupFiles" = "StorageService"
+    };
+
+    privileges = {
+        keep-all = true
+    };
+
+    modules = {
+        storage-directory = "/usr/lib/amx/${name}/modules",
+        fw-directory = "/usr/lib/amx/modules"
+    };
+
+    sahtrace = {
+        type = "syslog",
+        level = "${default_log_level}"
+    };
+
+    trace-zones = {
+        "storage" =       "${default_trace_zone_level}",
+        "smbcontroller" = "${default_trace_zone_level}",
+        "smb" =           "${default_trace_zone_level}",
+        "physicalmedium" ="${default_trace_zone_level}",
+        "logicalvolume" = "${default_trace_zone_level}",
+        "user" =          "${default_trace_zone_level}"
+    };
+}
+#include "global_ip_interfaces.odl";
+
+import "mod-dmext.so";
+import "${name}.so" as "${name}";
+
+include "${name}_definition.odl";
+#include "${name}_caps.odl";
+
+requires "Firewall.";
+requires "USB.";
+
+%define {
+    entry-point "${name}".main;
+}
+
+%populate {
+    //on event "*" call print_event;
+}
+#include "mod_pcm_svc.odl";
